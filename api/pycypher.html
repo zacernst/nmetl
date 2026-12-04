@@ -12879,6 +12879,12 @@ Env: <code class="docutils literal notranslate"><span class="pre">PYCYPHER_DUCKD
 </ul>
 </dd>
 </dl>
+<p>The connection also gets the allocator settings from
+<code class="xref py py-func docutils literal notranslate"><span class="pre">_allocator_config()</span></code> (on by default; env
+<code class="docutils literal notranslate"><span class="pre">PYCYPHER_DUCKDB_ALLOCATOR_BACKGROUND_THREADS</span></code> /
+<code class="docutils literal notranslate"><span class="pre">PYCYPHER_DUCKDB_ALLOCATOR_FLUSH_THRESHOLD</span></code>), so memory DuckDB
+frees after a wide merge goes back to the OS instead of staying in
+the process until the connection is closed.</p>
 </dd></dl>
 
 <dl class="py method">

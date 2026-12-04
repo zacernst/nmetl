@@ -1253,7 +1253,9 @@
 <span class="n">_FALSE_STRINGS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"0"</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">,</span> <span class="s2">"no"</span><span class="p">,</span> <span class="s2">"off"</span><span class="p">})</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_parse_bool</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_parse_bool</span><span class="p">(</span>
+    <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"PYCYPHER_DUCKDB_PRESERVE_INSERTION_ORDER"</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Parse a boolean from an environment-variable string.</span>
 
 <span class="sd">    Raises:</span>
@@ -1266,10 +1268,60 @@
     <span class="k">if</span> <span class="n">lowered</span> <span class="ow">in</span> <span class="n">_FALSE_STRINGS</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">False</span>
     <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="sa">f</span><span class="s2">"Invalid boolean for PYCYPHER_DUCKDB_PRESERVE_INSERTION_ORDER: "</span>
+        <span class="sa">f</span><span class="s2">"Invalid boolean for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: "</span>
         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">. Use one of true/false/1/0/yes/no/on/off."</span>
     <span class="p">)</span>
     <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+
+
+<span class="c1">#: Allocator settings.  Unlike the spill settings above these are **on by</span>
+<span class="c1">#: default**, because of what a wide entity merge measured on 2026-12-04</span>
+<span class="c1">#: (board 86bd08byt): after ``TableRegistry._merge_entity_table`` folded a</span>
+<span class="c1">#: 467-column source into an 85k-row table, DuckDB's own ``memory_usage``</span>
+<span class="c1">#: fell back to one copy (~507 MiB) while the process kept 1.6-2.4 GB</span>
+<span class="c1">#: resident -- freed buffer-pool pages that jemalloc held rather than</span>
+<span class="c1">#: returning to the OS.  Even ``DROP TABLE`` left ~2 GB behind.  With these</span>
+<span class="c1">#: two settings the same run was back to ~500 MiB a second after the</span>
+<span class="c1">#: statement finished, with no connection close.  ``cycle_connection``</span>
+<span class="c1">#: reuses the config, so a cycled connection keeps them too.</span>
+<span class="n">_ALLOCATOR_BACKGROUND_THREADS_ENV_VAR</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"PYCYPHER_DUCKDB_ALLOCATOR_BACKGROUND_THREADS"</span>
+<span class="p">)</span>
+<span class="n">_ALLOCATOR_FLUSH_THRESHOLD_ENV_VAR</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"PYCYPHER_DUCKDB_ALLOCATOR_FLUSH_THRESHOLD"</span>
+<span class="p">)</span>
+<span class="c1">#: DuckDB's own default is 128MB: the allocator is only asked to flush after</span>
+<span class="c1">#: a task whose peak allocation exceeded this.  A wide-table pipeline runs</span>
+<span class="c1">#: statements far above either figure, so the lower value mainly makes the</span>
+<span class="c1">#: smaller intermediate steps flush too.</span>
+<span class="n">_DEFAULT_ALLOCATOR_FLUSH_THRESHOLD</span> <span class="o">=</span> <span class="s2">"16MB"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_allocator_config</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Build the allocator part of a ``connect(config=...)`` dict.</span>
+
+<span class="sd">    ``allocator_background_threads`` defaults to ``True``; set</span>
+<span class="sd">    ``PYCYPHER_DUCKDB_ALLOCATOR_BACKGROUND_THREADS=false`` to get DuckDB's</span>
+<span class="sd">    default back.  ``allocator_flush_threshold`` defaults to</span>
+<span class="sd">    :data:`_DEFAULT_ALLOCATOR_FLUSH_THRESHOLD`; override with</span>
+<span class="sd">    ``PYCYPHER_DUCKDB_ALLOCATOR_FLUSH_THRESHOLD`` (any DuckDB memory string,</span>
+<span class="sd">    e.g. ``"128MB"``).  Spill settings from :func:`_spill_config` are layered</span>
+<span class="sd">    on top of this, never the other way round.</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+    <span class="n">background</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">_ALLOCATOR_BACKGROUND_THREADS_ENV_VAR</span><span class="p">)</span>
+    <span class="n">threshold</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">_ALLOCATOR_FLUSH_THRESHOLD_ENV_VAR</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"allocator_background_threads"</span><span class="p">:</span> <span class="p">(</span>
+            <span class="kc">True</span>
+            <span class="k">if</span> <span class="n">background</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="k">else</span> <span class="n">_parse_bool</span><span class="p">(</span><span class="n">background</span><span class="p">,</span> <span class="n">_ALLOCATOR_BACKGROUND_THREADS_ENV_VAR</span><span class="p">)</span>
+        <span class="p">),</span>
+        <span class="s2">"allocator_flush_threshold"</span><span class="p">:</span> <span class="p">(</span>
+            <span class="n">threshold</span> <span class="k">if</span> <span class="n">threshold</span> <span class="k">else</span> <span class="n">_DEFAULT_ALLOCATOR_FLUSH_THRESHOLD</span>
+        <span class="p">),</span>
+    <span class="p">}</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_spill_config</span><span class="p">(</span>
@@ -1348,12 +1400,15 @@
 <span class="sd">    """</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">duckdb</span>
 
-    <span class="n">config</span> <span class="o">=</span> <span class="n">_spill_config</span><span class="p">(</span>
-        <span class="n">memory_limit</span><span class="o">=</span><span class="n">memory_limit</span><span class="p">,</span>
-        <span class="n">temp_directory</span><span class="o">=</span><span class="n">temp_directory</span><span class="p">,</span>
-        <span class="n">max_temp_directory_size</span><span class="o">=</span><span class="n">max_temp_directory_size</span><span class="p">,</span>
-        <span class="n">preserve_insertion_order</span><span class="o">=</span><span class="n">preserve_insertion_order</span><span class="p">,</span>
-    <span class="p">)</span>
+    <span class="n">config</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="o">**</span><span class="n">_allocator_config</span><span class="p">(),</span>
+        <span class="o">**</span><span class="n">_spill_config</span><span class="p">(</span>
+            <span class="n">memory_limit</span><span class="o">=</span><span class="n">memory_limit</span><span class="p">,</span>
+            <span class="n">temp_directory</span><span class="o">=</span><span class="n">temp_directory</span><span class="p">,</span>
+            <span class="n">max_temp_directory_size</span><span class="o">=</span><span class="n">max_temp_directory_size</span><span class="p">,</span>
+            <span class="n">preserve_insertion_order</span><span class="o">=</span><span class="n">preserve_insertion_order</span><span class="p">,</span>
+        <span class="p">),</span>
+    <span class="p">}</span>
     <span class="n">con</span> <span class="o">=</span> <span class="n">duckdb</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">database_path</span> <span class="ow">or</span> <span class="s2">":memory:"</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
     <span class="n">con</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SET arrow_large_buffer_size=true"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">con</span>
@@ -1779,15 +1834,25 @@
 <span class="sd">                ordering semantics are unchanged.</span>
 <span class="sd">                Env: ``PYCYPHER_DUCKDB_PRESERVE_INSERTION_ORDER``.</span>
 
+<span class="sd">        The connection also gets the allocator settings from</span>
+<span class="sd">        :func:`_allocator_config` (on by default; env</span>
+<span class="sd">        ``PYCYPHER_DUCKDB_ALLOCATOR_BACKGROUND_THREADS`` /</span>
+<span class="sd">        ``PYCYPHER_DUCKDB_ALLOCATOR_FLUSH_THRESHOLD``), so memory DuckDB</span>
+<span class="sd">        frees after a wide merge goes back to the OS instead of staying in</span>
+<span class="sd">        the process until the connection is closed.</span>
+
 <span class="sd">        """</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">duckdb</span>
 
-        <span class="n">config</span> <span class="o">=</span> <span class="n">_spill_config</span><span class="p">(</span>
-            <span class="n">memory_limit</span><span class="o">=</span><span class="n">memory_limit</span><span class="p">,</span>
-            <span class="n">temp_directory</span><span class="o">=</span><span class="n">temp_directory</span><span class="p">,</span>
-            <span class="n">max_temp_directory_size</span><span class="o">=</span><span class="n">max_temp_directory_size</span><span class="p">,</span>
-            <span class="n">preserve_insertion_order</span><span class="o">=</span><span class="n">preserve_insertion_order</span><span class="p">,</span>
-        <span class="p">)</span>
+        <span class="n">config</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="o">**</span><span class="n">_allocator_config</span><span class="p">(),</span>
+            <span class="o">**</span><span class="n">_spill_config</span><span class="p">(</span>
+                <span class="n">memory_limit</span><span class="o">=</span><span class="n">memory_limit</span><span class="p">,</span>
+                <span class="n">temp_directory</span><span class="o">=</span><span class="n">temp_directory</span><span class="p">,</span>
+                <span class="n">max_temp_directory_size</span><span class="o">=</span><span class="n">max_temp_directory_size</span><span class="p">,</span>
+                <span class="n">preserve_insertion_order</span><span class="o">=</span><span class="n">preserve_insertion_order</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_database_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">database_path</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_own_database_file</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span>
             <span class="n">own_database_file</span> <span class="ow">and</span> <span class="n">database_path</span>
