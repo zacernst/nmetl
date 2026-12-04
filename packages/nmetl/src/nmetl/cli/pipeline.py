@@ -189,6 +189,101 @@ class _RegistrationHeartbeat:
             )
 
 
+class _MaterialisationWatch:
+    """Report every forced lazy-frame materialisation during a streaming run.
+
+    Board 86bd08byt: a synthetic merge at production shape showed DuckDB
+    freeing its memory after a wide merge while the process kept 3-5x that
+    resident, and closing the connection released all of it -- yet the real
+    pipeline's own note says cycling freed "~207MB, once". Whatever held
+    the 11-17 GB in the crashed runs therefore survives a connection cycle,
+    which means it lives on the Python side. The prime suspect is
+    :class:`~pycypher.backends.duckdb_backend.DuckDBLazyFrame`: any pandas
+    attribute or item access on a registered table's frame materialises
+    the whole table with ``fetchdf()`` and caches it for the object's
+    lifetime. The repo already counts those through
+    :func:`~pycypher.backends.duckdb_backend.count_materialisations`; this
+    opens that scope around the whole streaming run and logs each event
+    with the ``file:line`` that forced it, so a run's log names every
+    pandas copy it made.
+
+    On by default (a forced materialisation in a streaming run is the
+    out-of-core guarantee being lost, so it is worth a WARNING); set
+    ``PYCYPHER_LOG_MATERIALISATIONS=0`` to disable. The stack walk runs
+    once per event, so a clean run pays nothing. Not a context manager on
+    purpose: ``_try_streaming_run``'s body is long and already nested, so
+    the caller starts it before registration and stops it in its
+    ``finally``.
+    """
+
+    ENV_VAR = "PYCYPHER_LOG_MATERIALISATIONS"
+    MAX_EVENTS_PER_REPORT = 20
+
+    def __init__(self, enabled: bool | None = None) -> None:
+        self.enabled = self._enabled_from_env() if enabled is None else enabled
+        self.log: Any = None
+        self._scope: Any = None
+        self._reported = 0
+
+    @classmethod
+    def _enabled_from_env(cls) -> bool:
+        raw = os.environ.get(cls.ENV_VAR, "").strip().lower()
+        return raw not in {"0", "false", "no", "off"}
+
+    def start(self) -> _MaterialisationWatch:
+        """Open the counting scope (no-op when disabled)."""
+        if self.enabled and self._scope is None:
+            from pycypher.backends.duckdb_backend import count_materialisations
+
+            self._scope = count_materialisations(capture_stack=True)
+            self.log = self._scope.__enter__()
+        return self
+
+    def stop(self) -> None:
+        """Close the counting scope; safe to call when never started."""
+        if self._scope is not None:
+            self._scope.__exit__(None, None, None)
+            self._scope = None
+
+    def report(self, phase: str) -> None:
+        """Log every materialisation recorded since the last report."""
+        if self.log is None:
+            return
+        from shared.logger import LOGGER
+
+        new = self.log.events[self._reported :]
+        self._reported = len(self.log.events)
+        for event in new[: self.MAX_EVENTS_PER_REPORT]:
+            LOGGER.warning(
+                "Forced materialisation during %s: %d columns x %d rows "
+                "at %s %s",
+                phase,
+                len(event.columns),
+                event.rows,
+                event.origin or "<unknown origin>",
+                _process_memory_summary(),
+            )
+        if len(new) > self.MAX_EVENTS_PER_REPORT:
+            LOGGER.warning(
+                "... and %d more forced materialisations during %s",
+                len(new) - self.MAX_EVENTS_PER_REPORT,
+                phase,
+            )
+
+    def summary(self) -> None:
+        """Log the run's totals."""
+        if self.log is None:
+            return
+        from shared.logger import LOGGER
+
+        LOGGER.info(
+            "Materialisations during streaming run: count=%d rows=%d %s",
+            self.log.count,
+            self.log.rows,
+            _process_memory_summary(),
+        )
+
+
 def _load_query_text(source: str, config_dir: Path) -> str:
     """Load Cypher query text from a URI or relative path.
 
@@ -781,6 +876,10 @@ def _try_streaming_run(
         backend=DuckDBBackend(database_path=scratch_path),
         instrument=verbose,
     )
+    # Board 86bd08byt: started just before registration, stopped in the
+    # ``finally`` below, so every forced pandas copy made during the run is
+    # logged with the line that made it.
+    watch = _MaterialisationWatch()
     try:
         context.set_relation_engine_enabled(pipeline_config.relation_engine)
         if not relation_engine_enabled(context):
@@ -821,6 +920,7 @@ def _try_streaming_run(
         # name on the error if it fails, and heartbeat while it runs, so a
         # crash log says which source died and how RSS moved beforehand.
         registering: str | None = None
+        watch.start()
         try:
             with _RegistrationHeartbeat() as heartbeat:
                 for entity_src in pipeline_config.sources.entities:
@@ -844,6 +944,7 @@ def _try_streaming_run(
                         id_col=entity_src.id_col,
                     )
                     heartbeat.end()
+                    watch.report(registering or "source registration")
                     registering = None
                     sources_since_cycle += 1
                     if cycle_every and sources_since_cycle >= cycle_every:
@@ -878,6 +979,7 @@ def _try_streaming_run(
                         target_entity_type=rel_src.target_entity_type,
                     )
                     heartbeat.end()
+                    watch.report(registering or "source registration")
                     registering = None
                     sources_since_cycle += 1
                     if cycle_every and sources_since_cycle >= cycle_every:
@@ -920,6 +1022,7 @@ def _try_streaming_run(
                     click.echo(
                         f"  [{qi}/{n_queries}] query [{q.id}] ({mutation_kind})"
                     )
+                    watch.report(f"query [{q.id}] ({mutation_kind})")
                 except stream_errors as exc:
                     label = get_pipeline_error_label(exc)
                     tracker.handle(f"query [{q.id}] {label}: {exc}")
@@ -935,6 +1038,7 @@ def _try_streaming_run(
                         f"  [{qi}/{n_queries}] query [{q.id}] "
                         "(no output sink; executed, result discarded)"
                     )
+                    watch.report(f"query [{q.id}] (no sink)")
                 except stream_errors as exc:
                     label = get_pipeline_error_label(exc)
                     tracker.handle(f"query [{q.id}] {label}: {exc}")
@@ -951,6 +1055,7 @@ def _try_streaming_run(
                         f" output {si}/{len(sinks)}"
                         f" -> {mask_uri_credentials(sink.uri)}",
                     )
+                    watch.report(f"query [{q.id}] output {si}/{len(sinks)}")
                 except stream_errors as exc:
                     label = get_pipeline_error_label(exc)
                     tracker.handle(
@@ -963,9 +1068,11 @@ def _try_streaming_run(
                 "One or more queries failed (see above).",
                 err=True,
             )
+        watch.summary()
         click.echo("Done.")
         return True
     finally:
+        watch.stop()
         # Graceful-failure crash cleanup (see docs/duckdb_full_parity_design.md,
         # "Crash cleanup"): runs on every exit path — success, an early
         # ineligibility return, or an unhandled exception — so the scratch
