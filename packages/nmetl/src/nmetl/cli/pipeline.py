@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -72,10 +73,120 @@ def _log_cycle_memory(context: Any) -> None:
     row = context.backend.connection.execute("PRAGMA database_size").fetchone()
     memory_usage, memory_limit = row[7], row[8]
     LOGGER.info(
-        "Cycled DuckDB connection; memory_usage=%s memory_limit=%s",
+        "Cycled DuckDB connection; memory_usage=%s memory_limit=%s %s",
         memory_usage,
         memory_limit,
+        _process_memory_summary(),
     )
+
+
+def _process_memory() -> dict[str, int]:
+    """Return the process's own memory figures, in MiB.
+
+    ``rss`` is current resident set size and ``hwm`` its high-water mark
+    (``VmHWM``), both from ``/proc/self/status`` where that exists; on
+    other platforms only ``hwm`` is available, via ``resource``. Board
+    86bd3p5ng: five national runs OOM'd while DuckDB's own accounting
+    stayed trivial, so the OS-level figure is the one that matters and
+    the pipeline never logged it. No new dependency.
+    """
+    figures: dict[str, int] = {}
+    try:
+        with Path("/proc/self/status").open() as status:
+            for line in status:
+                if line.startswith("VmRSS:"):
+                    figures["rss"] = int(line.split()[1]) // 1024
+                elif line.startswith("VmHWM:"):
+                    figures["hwm"] = int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    if "hwm" not in figures:
+        import resource
+
+        ru_maxrss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        # Linux reports KiB, macOS bytes.
+        divisor = 1024 if sys.platform != "darwin" else 1024 * 1024
+        figures["hwm"] = ru_maxrss // divisor
+    return figures
+
+
+def _process_memory_summary() -> str:
+    figures = _process_memory()
+    rss = figures.get("rss")
+    rss_text = f"{rss}MiB" if rss is not None else "n/a"
+    return f"process_rss={rss_text} process_hwm={figures['hwm']}MiB"
+
+
+class _RegistrationHeartbeat:
+    """Log elapsed time, RSS and the in-flight source while registering.
+
+    Every crash so far was preceded by one to two and a half hours with no
+    log output at all, because logging only happens *between* sources and
+    the expensive step is inside one. This thread logs on a fixed period
+    for as long as a registration is in flight, so a post-mortem log shows
+    what was registering and how RSS moved in the minutes before the end.
+    Set ``PYCYPHER_REGISTRATION_HEARTBEAT_SECONDS`` to change the period;
+    ``0`` disables it.
+    """
+
+    ENV_VAR = "PYCYPHER_REGISTRATION_HEARTBEAT_SECONDS"
+    DEFAULT_SECONDS = 60.0
+
+    def __init__(self, interval: float | None = None) -> None:
+        self.interval = (
+            self._interval_from_env() if interval is None else interval
+        )
+        self.current: str | None = None
+        self._started_at = time.monotonic()
+        self._source_started_at = self._started_at
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    @classmethod
+    def _interval_from_env(cls) -> float:
+        raw = os.environ.get(cls.ENV_VAR)
+        if raw is None or not raw.strip():
+            return cls.DEFAULT_SECONDS
+        try:
+            value = float(raw)
+        except ValueError:
+            return cls.DEFAULT_SECONDS
+        return max(value, 0.0)
+
+    def __enter__(self) -> _RegistrationHeartbeat:
+        if self.interval > 0:
+            self._thread = threading.Thread(
+                target=self._run, name="registration-heartbeat", daemon=True
+            )
+            self._thread.start()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=self.interval + 1)
+
+    def begin(self, identity: str) -> None:
+        """Record that *identity* is now the source being registered."""
+        self.current = identity
+        self._source_started_at = time.monotonic()
+
+    def end(self) -> None:
+        self.current = None
+
+    def _run(self) -> None:
+        from shared.logger import LOGGER
+
+        while not self._stop.wait(self.interval):
+            now = time.monotonic()
+            LOGGER.info(
+                "Registration heartbeat: elapsed=%.0fs registering=%s "
+                "(for %.0fs) %s",
+                now - self._started_at,
+                self.current or "<between sources>",
+                now - self._source_started_at,
+                _process_memory_summary(),
+            )
 
 
 def _load_query_text(source: str, config_dir: Path) -> str:
@@ -679,9 +790,9 @@ def _try_streaming_run(
                 "or the PYCYPHER_DUCKDB_RELATION_ENGINE environment variable)"
             )
 
-        if verbose:
-            from shared.logger import LOGGER
+        from shared.logger import LOGGER
 
+        if verbose:
             LOGGER.info(
                 "Backend: %s (out-of-core streaming)", context.backend_name
             )
@@ -706,57 +817,80 @@ def _try_streaming_run(
         repeated_format_sqls = compute_repeated_file_format_sqls(
             pipeline_config,
         )
+        # Board 86bd3p5ng: name every source before it registers, keep the
+        # name on the error if it fails, and heartbeat while it runs, so a
+        # crash log says which source died and how RSS moved beforehand.
+        registering: str | None = None
         try:
-            for entity_src in pipeline_config.sources.entities:
-                ds = data_source_from_uri(
-                    entity_src.uri,
-                    query=entity_src.query,
-                    schema_hints=entity_src.schema_hints,
-                )
-                if isinstance(ds, FileDataSource):
-                    ds.mark_repeated_format_sqls(repeated_format_sqls)
-                register_streaming_source(
-                    context,
-                    entity_src.entity_type,
-                    ds,
-                    id_col=entity_src.id_col,
-                )
-                sources_since_cycle += 1
-                if cycle_every and sources_since_cycle >= cycle_every:
-                    cycle_streaming_connection(context)
-                    sources_since_cycle = 0
-                    if verbose:
-                        _log_cycle_memory(context)
+            with _RegistrationHeartbeat() as heartbeat:
+                for entity_src in pipeline_config.sources.entities:
+                    registering = (
+                        f"entity {entity_src.entity_type} "
+                        f"from {mask_uri_credentials(entity_src.uri)}"
+                    )
+                    LOGGER.info("Registering %s", registering)
+                    heartbeat.begin(registering)
+                    ds = data_source_from_uri(
+                        entity_src.uri,
+                        query=entity_src.query,
+                        schema_hints=entity_src.schema_hints,
+                    )
+                    if isinstance(ds, FileDataSource):
+                        ds.mark_repeated_format_sqls(repeated_format_sqls)
+                    register_streaming_source(
+                        context,
+                        entity_src.entity_type,
+                        ds,
+                        id_col=entity_src.id_col,
+                    )
+                    heartbeat.end()
+                    registering = None
+                    sources_since_cycle += 1
+                    if cycle_every and sources_since_cycle >= cycle_every:
+                        cycle_streaming_connection(context)
+                        sources_since_cycle = 0
+                        if verbose:
+                            _log_cycle_memory(context)
 
-            for rel_src in pipeline_config.sources.relationships:
-                rel_ds = data_source_from_uri(
-                    rel_src.uri,
-                    query=rel_src.query,
-                    schema_hints=rel_src.schema_hints,
-                )
-                if isinstance(rel_ds, FileDataSource):
-                    rel_ds.mark_repeated_format_sqls(repeated_format_sqls)
-                register_streaming_relationship(
-                    context,
-                    rel_src.relationship_type,
-                    rel_ds,
-                    source_col=rel_src.source_col,
-                    target_col=rel_src.target_col,
-                    id_col=rel_src.id_col,
-                    allow_multi_edges=rel_src.allow_multi_edges,
-                    source_entity_type=rel_src.source_entity_type,
-                    target_entity_type=rel_src.target_entity_type,
-                )
-                sources_since_cycle += 1
-                if cycle_every and sources_since_cycle >= cycle_every:
-                    cycle_streaming_connection(context)
-                    sources_since_cycle = 0
-                    if verbose:
-                        _log_cycle_memory(context)
+                for rel_src in pipeline_config.sources.relationships:
+                    registering = (
+                        f"relationship {rel_src.relationship_type} "
+                        f"from {mask_uri_credentials(rel_src.uri)}"
+                    )
+                    LOGGER.info("Registering %s", registering)
+                    heartbeat.begin(registering)
+                    rel_ds = data_source_from_uri(
+                        rel_src.uri,
+                        query=rel_src.query,
+                        schema_hints=rel_src.schema_hints,
+                    )
+                    if isinstance(rel_ds, FileDataSource):
+                        rel_ds.mark_repeated_format_sqls(repeated_format_sqls)
+                    register_streaming_relationship(
+                        context,
+                        rel_src.relationship_type,
+                        rel_ds,
+                        source_col=rel_src.source_col,
+                        target_col=rel_src.target_col,
+                        id_col=rel_src.id_col,
+                        allow_multi_edges=rel_src.allow_multi_edges,
+                        source_entity_type=rel_src.source_entity_type,
+                        target_entity_type=rel_src.target_entity_type,
+                    )
+                    heartbeat.end()
+                    registering = None
+                    sources_since_cycle += 1
+                    if cycle_every and sources_since_cycle >= cycle_every:
+                        cycle_streaming_connection(context)
+                        sources_since_cycle = 0
+                        if verbose:
+                            _log_cycle_memory(context)
 
         except Exception as exc:  # noqa: BLE001 — any registration failure is fatal: there is no in-memory fallback once streaming is requested
+            where = f" ({registering})" if registering else ""
             raise click.ClickException(
-                f"Could not register a data source for streaming: {exc}"
+                f"Could not register a data source for streaming{where}: "
+                f"{exc} [{_process_memory_summary()}]"
             ) from exc
 
         click.echo(f"Streaming {n_queries} query/queries (out-of-core) …")
