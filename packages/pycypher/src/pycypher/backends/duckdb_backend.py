@@ -44,7 +44,9 @@ _TRUE_STRINGS = frozenset({"1", "true", "yes", "on"})
 _FALSE_STRINGS = frozenset({"0", "false", "no", "off"})
 
 
-def _parse_bool(value: str) -> bool:
+def _parse_bool(
+    value: str, name: str = "PYCYPHER_DUCKDB_PRESERVE_INSERTION_ORDER"
+) -> bool:
     """Parse a boolean from an environment-variable string.
 
     Raises:
@@ -57,10 +59,60 @@ def _parse_bool(value: str) -> bool:
     if lowered in _FALSE_STRINGS:
         return False
     msg = (
-        f"Invalid boolean for PYCYPHER_DUCKDB_PRESERVE_INSERTION_ORDER: "
+        f"Invalid boolean for {name}: "
         f"{value!r}. Use one of true/false/1/0/yes/no/on/off."
     )
     raise ValueError(msg)
+
+
+#: Allocator settings.  Unlike the spill settings above these are **on by
+#: default**, because of what a wide entity merge measured on 2026-12-04
+#: (board 86bd08byt): after ``TableRegistry._merge_entity_table`` folded a
+#: 467-column source into an 85k-row table, DuckDB's own ``memory_usage``
+#: fell back to one copy (~507 MiB) while the process kept 1.6-2.4 GB
+#: resident -- freed buffer-pool pages that jemalloc held rather than
+#: returning to the OS.  Even ``DROP TABLE`` left ~2 GB behind.  With these
+#: two settings the same run was back to ~500 MiB a second after the
+#: statement finished, with no connection close.  ``cycle_connection``
+#: reuses the config, so a cycled connection keeps them too.
+_ALLOCATOR_BACKGROUND_THREADS_ENV_VAR = (
+    "PYCYPHER_DUCKDB_ALLOCATOR_BACKGROUND_THREADS"
+)
+_ALLOCATOR_FLUSH_THRESHOLD_ENV_VAR = (
+    "PYCYPHER_DUCKDB_ALLOCATOR_FLUSH_THRESHOLD"
+)
+#: DuckDB's own default is 128MB: the allocator is only asked to flush after
+#: a task whose peak allocation exceeded this.  A wide-table pipeline runs
+#: statements far above either figure, so the lower value mainly makes the
+#: smaller intermediate steps flush too.
+_DEFAULT_ALLOCATOR_FLUSH_THRESHOLD = "16MB"
+
+
+def _allocator_config() -> dict[str, Any]:
+    """Build the allocator part of a ``connect(config=...)`` dict.
+
+    ``allocator_background_threads`` defaults to ``True``; set
+    ``PYCYPHER_DUCKDB_ALLOCATOR_BACKGROUND_THREADS=false`` to get DuckDB's
+    default back.  ``allocator_flush_threshold`` defaults to
+    :data:`_DEFAULT_ALLOCATOR_FLUSH_THRESHOLD`; override with
+    ``PYCYPHER_DUCKDB_ALLOCATOR_FLUSH_THRESHOLD`` (any DuckDB memory string,
+    e.g. ``"128MB"``).  Spill settings from :func:`_spill_config` are layered
+    on top of this, never the other way round.
+    """
+    import os
+
+    background = os.environ.get(_ALLOCATOR_BACKGROUND_THREADS_ENV_VAR)
+    threshold = os.environ.get(_ALLOCATOR_FLUSH_THRESHOLD_ENV_VAR)
+    return {
+        "allocator_background_threads": (
+            True
+            if background is None
+            else _parse_bool(background, _ALLOCATOR_BACKGROUND_THREADS_ENV_VAR)
+        ),
+        "allocator_flush_threshold": (
+            threshold if threshold else _DEFAULT_ALLOCATOR_FLUSH_THRESHOLD
+        ),
+    }
 
 
 def _spill_config(
@@ -139,12 +191,15 @@ def create_duckdb_connection(
     """
     import duckdb
 
-    config = _spill_config(
-        memory_limit=memory_limit,
-        temp_directory=temp_directory,
-        max_temp_directory_size=max_temp_directory_size,
-        preserve_insertion_order=preserve_insertion_order,
-    )
+    config = {
+        **_allocator_config(),
+        **_spill_config(
+            memory_limit=memory_limit,
+            temp_directory=temp_directory,
+            max_temp_directory_size=max_temp_directory_size,
+            preserve_insertion_order=preserve_insertion_order,
+        ),
+    }
     con = duckdb.connect(database_path or ":memory:", config=config)
     con.execute("SET arrow_large_buffer_size=true")
     return con
@@ -566,15 +621,25 @@ class DuckDBBackend:
                 ordering semantics are unchanged.
                 Env: ``PYCYPHER_DUCKDB_PRESERVE_INSERTION_ORDER``.
 
+        The connection also gets the allocator settings from
+        :func:`_allocator_config` (on by default; env
+        ``PYCYPHER_DUCKDB_ALLOCATOR_BACKGROUND_THREADS`` /
+        ``PYCYPHER_DUCKDB_ALLOCATOR_FLUSH_THRESHOLD``), so memory DuckDB
+        frees after a wide merge goes back to the OS instead of staying in
+        the process until the connection is closed.
+
         """
         import duckdb
 
-        config = _spill_config(
-            memory_limit=memory_limit,
-            temp_directory=temp_directory,
-            max_temp_directory_size=max_temp_directory_size,
-            preserve_insertion_order=preserve_insertion_order,
-        )
+        config = {
+            **_allocator_config(),
+            **_spill_config(
+                memory_limit=memory_limit,
+                temp_directory=temp_directory,
+                max_temp_directory_size=max_temp_directory_size,
+                preserve_insertion_order=preserve_insertion_order,
+            ),
+        }
         self._database_path: str | None = database_path
         self._own_database_file: bool = bool(
             own_database_file and database_path
