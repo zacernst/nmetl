@@ -1219,6 +1219,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
@@ -1281,10 +1282,120 @@
     <span class="n">row</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"PRAGMA database_size"</span><span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
     <span class="n">memory_usage</span><span class="p">,</span> <span class="n">memory_limit</span> <span class="o">=</span> <span class="n">row</span><span class="p">[</span><span class="mi">7</span><span class="p">],</span> <span class="n">row</span><span class="p">[</span><span class="mi">8</span><span class="p">]</span>
     <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
-        <span class="s2">"Cycled DuckDB connection; memory_usage=</span><span class="si">%s</span><span class="s2"> memory_limit=</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+        <span class="s2">"Cycled DuckDB connection; memory_usage=</span><span class="si">%s</span><span class="s2"> memory_limit=</span><span class="si">%s</span><span class="s2"> </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
         <span class="n">memory_usage</span><span class="p">,</span>
         <span class="n">memory_limit</span><span class="p">,</span>
+        <span class="n">_process_memory_summary</span><span class="p">(),</span>
     <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_process_memory</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the process's own memory figures, in MiB.</span>
+
+<span class="sd">    ``rss`` is current resident set size and ``hwm`` its high-water mark</span>
+<span class="sd">    (``VmHWM``), both from ``/proc/self/status`` where that exists; on</span>
+<span class="sd">    other platforms only ``hwm`` is available, via ``resource``. Board</span>
+<span class="sd">    86bd3p5ng: five national runs OOM'd while DuckDB's own accounting</span>
+<span class="sd">    stayed trivial, so the OS-level figure is the one that matters and</span>
+<span class="sd">    the pipeline never logged it. No new dependency.</span>
+<span class="sd">    """</span>
+    <span class="n">figures</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"/proc/self/status"</span><span class="p">)</span><span class="o">.</span><span class="n">open</span><span class="p">()</span> <span class="k">as</span> <span class="n">status</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">status</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"VmRSS:"</span><span class="p">):</span>
+                    <span class="n">figures</span><span class="p">[</span><span class="s2">"rss"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()[</span><span class="mi">1</span><span class="p">])</span> <span class="o">//</span> <span class="mi">1024</span>
+                <span class="k">elif</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"VmHWM:"</span><span class="p">):</span>
+                    <span class="n">figures</span><span class="p">[</span><span class="s2">"hwm"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()[</span><span class="mi">1</span><span class="p">])</span> <span class="o">//</span> <span class="mi">1024</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">pass</span>
+    <span class="k">if</span> <span class="s2">"hwm"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">figures</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">resource</span>
+
+        <span class="n">ru_maxrss</span> <span class="o">=</span> <span class="n">resource</span><span class="o">.</span><span class="n">getrusage</span><span class="p">(</span><span class="n">resource</span><span class="o">.</span><span class="n">RUSAGE_SELF</span><span class="p">)</span><span class="o">.</span><span class="n">ru_maxrss</span>
+        <span class="c1"># Linux reports KiB, macOS bytes.</span>
+        <span class="n">divisor</span> <span class="o">=</span> <span class="mi">1024</span> <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">!=</span> <span class="s2">"darwin"</span> <span class="k">else</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span>
+        <span class="n">figures</span><span class="p">[</span><span class="s2">"hwm"</span><span class="p">]</span> <span class="o">=</span> <span class="n">ru_maxrss</span> <span class="o">//</span> <span class="n">divisor</span>
+    <span class="k">return</span> <span class="n">figures</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_process_memory_summary</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="n">figures</span> <span class="o">=</span> <span class="n">_process_memory</span><span class="p">()</span>
+    <span class="n">rss</span> <span class="o">=</span> <span class="n">figures</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rss"</span><span class="p">)</span>
+    <span class="n">rss_text</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">rss</span><span class="si">}</span><span class="s2">MiB"</span> <span class="k">if</span> <span class="n">rss</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"n/a"</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"process_rss=</span><span class="si">{</span><span class="n">rss_text</span><span class="si">}</span><span class="s2"> process_hwm=</span><span class="si">{</span><span class="n">figures</span><span class="p">[</span><span class="s1">'hwm'</span><span class="p">]</span><span class="si">}</span><span class="s2">MiB"</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_RegistrationHeartbeat</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Log elapsed time, RSS and the in-flight source while registering.</span>
+
+<span class="sd">    Every crash so far was preceded by one to two and a half hours with no</span>
+<span class="sd">    log output at all, because logging only happens *between* sources and</span>
+<span class="sd">    the expensive step is inside one. This thread logs on a fixed period</span>
+<span class="sd">    for as long as a registration is in flight, so a post-mortem log shows</span>
+<span class="sd">    what was registering and how RSS moved in the minutes before the end.</span>
+<span class="sd">    Set ``PYCYPHER_REGISTRATION_HEARTBEAT_SECONDS`` to change the period;</span>
+<span class="sd">    ``0`` disables it.</span>
+<span class="sd">    """</span>
+
+    <span class="n">ENV_VAR</span> <span class="o">=</span> <span class="s2">"PYCYPHER_REGISTRATION_HEARTBEAT_SECONDS"</span>
+    <span class="n">DEFAULT_SECONDS</span> <span class="o">=</span> <span class="mf">60.0</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">interval</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">interval</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_interval_from_env</span><span class="p">()</span> <span class="k">if</span> <span class="n">interval</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">interval</span>
+        <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">current</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_started_at</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_source_started_at</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_started_at</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stop</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Event</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_thread</span><span class="p">:</span> <span class="n">threading</span><span class="o">.</span><span class="n">Thread</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_interval_from_env</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="n">ENV_VAR</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">raw</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">raw</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">DEFAULT_SECONDS</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">DEFAULT_SECONDS</span>
+        <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__enter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_RegistrationHeartbeat</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">interval</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_thread</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Thread</span><span class="p">(</span>
+                <span class="n">target</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_run</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"registration-heartbeat"</span><span class="p">,</span> <span class="n">daemon</span><span class="o">=</span><span class="kc">True</span>
+            <span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_thread</span><span class="o">.</span><span class="n">start</span><span class="p">()</span>
+        <span class="k">return</span> <span class="bp">self</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">_exc</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stop</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_thread</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_thread</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">interval</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">begin</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Record that *identity* is now the source being registered."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">current</span> <span class="o">=</span> <span class="n">identity</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_source_started_at</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">end</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">current</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_run</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">shared.logger</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOGGER</span>
+
+        <span class="k">while</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stop</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">interval</span><span class="p">):</span>
+            <span class="n">now</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+            <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
+                <span class="s2">"Registration heartbeat: elapsed=</span><span class="si">%.0f</span><span class="s2">s registering=</span><span class="si">%s</span><span class="s2"> "</span>
+                <span class="s2">"(for </span><span class="si">%.0f</span><span class="s2">s) </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">now</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_started_at</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">current</span> <span class="ow">or</span> <span class="s2">"&lt;between sources&gt;"</span><span class="p">,</span>
+                <span class="n">now</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_source_started_at</span><span class="p">,</span>
+                <span class="n">_process_memory_summary</span><span class="p">(),</span>
+            <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_load_query_text</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">config_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1891,9 +2002,9 @@
                 <span class="s2">"or the PYCYPHER_DUCKDB_RELATION_ENGINE environment variable)"</span>
             <span class="p">)</span>
 
-        <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">shared.logger</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOGGER</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">shared.logger</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOGGER</span>
 
+        <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
             <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
                 <span class="s2">"Backend: </span><span class="si">%s</span><span class="s2"> (out-of-core streaming)"</span><span class="p">,</span> <span class="n">context</span><span class="o">.</span><span class="n">backend_name</span>
             <span class="p">)</span>
@@ -1918,57 +2029,80 @@
         <span class="n">repeated_format_sqls</span> <span class="o">=</span> <span class="n">compute_repeated_file_format_sqls</span><span class="p">(</span>
             <span class="n">pipeline_config</span><span class="p">,</span>
         <span class="p">)</span>
+        <span class="c1"># Board 86bd3p5ng: name every source before it registers, keep the</span>
+        <span class="c1"># name on the error if it fails, and heartbeat while it runs, so a</span>
+        <span class="c1"># crash log says which source died and how RSS moved beforehand.</span>
+        <span class="n">registering</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">entity_src</span> <span class="ow">in</span> <span class="n">pipeline_config</span><span class="o">.</span><span class="n">sources</span><span class="o">.</span><span class="n">entities</span><span class="p">:</span>
-                <span class="n">ds</span> <span class="o">=</span> <span class="n">data_source_from_uri</span><span class="p">(</span>
-                    <span class="n">entity_src</span><span class="o">.</span><span class="n">uri</span><span class="p">,</span>
-                    <span class="n">query</span><span class="o">=</span><span class="n">entity_src</span><span class="o">.</span><span class="n">query</span><span class="p">,</span>
-                    <span class="n">schema_hints</span><span class="o">=</span><span class="n">entity_src</span><span class="o">.</span><span class="n">schema_hints</span><span class="p">,</span>
-                <span class="p">)</span>
-                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ds</span><span class="p">,</span> <span class="n">FileDataSource</span><span class="p">):</span>
-                    <span class="n">ds</span><span class="o">.</span><span class="n">mark_repeated_format_sqls</span><span class="p">(</span><span class="n">repeated_format_sqls</span><span class="p">)</span>
-                <span class="n">register_streaming_source</span><span class="p">(</span>
-                    <span class="n">context</span><span class="p">,</span>
-                    <span class="n">entity_src</span><span class="o">.</span><span class="n">entity_type</span><span class="p">,</span>
-                    <span class="n">ds</span><span class="p">,</span>
-                    <span class="n">id_col</span><span class="o">=</span><span class="n">entity_src</span><span class="o">.</span><span class="n">id_col</span><span class="p">,</span>
-                <span class="p">)</span>
-                <span class="n">sources_since_cycle</span> <span class="o">+=</span> <span class="mi">1</span>
-                <span class="k">if</span> <span class="n">cycle_every</span> <span class="ow">and</span> <span class="n">sources_since_cycle</span> <span class="o">&gt;=</span> <span class="n">cycle_every</span><span class="p">:</span>
-                    <span class="n">cycle_streaming_connection</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
-                    <span class="n">sources_since_cycle</span> <span class="o">=</span> <span class="mi">0</span>
-                    <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
-                        <span class="n">_log_cycle_memory</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+            <span class="k">with</span> <span class="n">_RegistrationHeartbeat</span><span class="p">()</span> <span class="k">as</span> <span class="n">heartbeat</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">entity_src</span> <span class="ow">in</span> <span class="n">pipeline_config</span><span class="o">.</span><span class="n">sources</span><span class="o">.</span><span class="n">entities</span><span class="p">:</span>
+                    <span class="n">registering</span> <span class="o">=</span> <span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"entity </span><span class="si">{</span><span class="n">entity_src</span><span class="o">.</span><span class="n">entity_type</span><span class="si">}</span><span class="s2"> "</span>
+                        <span class="sa">f</span><span class="s2">"from </span><span class="si">{</span><span class="n">mask_uri_credentials</span><span class="p">(</span><span class="n">entity_src</span><span class="o">.</span><span class="n">uri</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+                    <span class="p">)</span>
+                    <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Registering </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">registering</span><span class="p">)</span>
+                    <span class="n">heartbeat</span><span class="o">.</span><span class="n">begin</span><span class="p">(</span><span class="n">registering</span><span class="p">)</span>
+                    <span class="n">ds</span> <span class="o">=</span> <span class="n">data_source_from_uri</span><span class="p">(</span>
+                        <span class="n">entity_src</span><span class="o">.</span><span class="n">uri</span><span class="p">,</span>
+                        <span class="n">query</span><span class="o">=</span><span class="n">entity_src</span><span class="o">.</span><span class="n">query</span><span class="p">,</span>
+                        <span class="n">schema_hints</span><span class="o">=</span><span class="n">entity_src</span><span class="o">.</span><span class="n">schema_hints</span><span class="p">,</span>
+                    <span class="p">)</span>
+                    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ds</span><span class="p">,</span> <span class="n">FileDataSource</span><span class="p">):</span>
+                        <span class="n">ds</span><span class="o">.</span><span class="n">mark_repeated_format_sqls</span><span class="p">(</span><span class="n">repeated_format_sqls</span><span class="p">)</span>
+                    <span class="n">register_streaming_source</span><span class="p">(</span>
+                        <span class="n">context</span><span class="p">,</span>
+                        <span class="n">entity_src</span><span class="o">.</span><span class="n">entity_type</span><span class="p">,</span>
+                        <span class="n">ds</span><span class="p">,</span>
+                        <span class="n">id_col</span><span class="o">=</span><span class="n">entity_src</span><span class="o">.</span><span class="n">id_col</span><span class="p">,</span>
+                    <span class="p">)</span>
+                    <span class="n">heartbeat</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+                    <span class="n">registering</span> <span class="o">=</span> <span class="kc">None</span>
+                    <span class="n">sources_since_cycle</span> <span class="o">+=</span> <span class="mi">1</span>
+                    <span class="k">if</span> <span class="n">cycle_every</span> <span class="ow">and</span> <span class="n">sources_since_cycle</span> <span class="o">&gt;=</span> <span class="n">cycle_every</span><span class="p">:</span>
+                        <span class="n">cycle_streaming_connection</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+                        <span class="n">sources_since_cycle</span> <span class="o">=</span> <span class="mi">0</span>
+                        <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                            <span class="n">_log_cycle_memory</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
 
-            <span class="k">for</span> <span class="n">rel_src</span> <span class="ow">in</span> <span class="n">pipeline_config</span><span class="o">.</span><span class="n">sources</span><span class="o">.</span><span class="n">relationships</span><span class="p">:</span>
-                <span class="n">rel_ds</span> <span class="o">=</span> <span class="n">data_source_from_uri</span><span class="p">(</span>
-                    <span class="n">rel_src</span><span class="o">.</span><span class="n">uri</span><span class="p">,</span>
-                    <span class="n">query</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">query</span><span class="p">,</span>
-                    <span class="n">schema_hints</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">schema_hints</span><span class="p">,</span>
-                <span class="p">)</span>
-                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rel_ds</span><span class="p">,</span> <span class="n">FileDataSource</span><span class="p">):</span>
-                    <span class="n">rel_ds</span><span class="o">.</span><span class="n">mark_repeated_format_sqls</span><span class="p">(</span><span class="n">repeated_format_sqls</span><span class="p">)</span>
-                <span class="n">register_streaming_relationship</span><span class="p">(</span>
-                    <span class="n">context</span><span class="p">,</span>
-                    <span class="n">rel_src</span><span class="o">.</span><span class="n">relationship_type</span><span class="p">,</span>
-                    <span class="n">rel_ds</span><span class="p">,</span>
-                    <span class="n">source_col</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">source_col</span><span class="p">,</span>
-                    <span class="n">target_col</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">target_col</span><span class="p">,</span>
-                    <span class="n">id_col</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">id_col</span><span class="p">,</span>
-                    <span class="n">allow_multi_edges</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">allow_multi_edges</span><span class="p">,</span>
-                    <span class="n">source_entity_type</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">source_entity_type</span><span class="p">,</span>
-                    <span class="n">target_entity_type</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">target_entity_type</span><span class="p">,</span>
-                <span class="p">)</span>
-                <span class="n">sources_since_cycle</span> <span class="o">+=</span> <span class="mi">1</span>
-                <span class="k">if</span> <span class="n">cycle_every</span> <span class="ow">and</span> <span class="n">sources_since_cycle</span> <span class="o">&gt;=</span> <span class="n">cycle_every</span><span class="p">:</span>
-                    <span class="n">cycle_streaming_connection</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
-                    <span class="n">sources_since_cycle</span> <span class="o">=</span> <span class="mi">0</span>
-                    <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
-                        <span class="n">_log_cycle_memory</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">rel_src</span> <span class="ow">in</span> <span class="n">pipeline_config</span><span class="o">.</span><span class="n">sources</span><span class="o">.</span><span class="n">relationships</span><span class="p">:</span>
+                    <span class="n">registering</span> <span class="o">=</span> <span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"relationship </span><span class="si">{</span><span class="n">rel_src</span><span class="o">.</span><span class="n">relationship_type</span><span class="si">}</span><span class="s2"> "</span>
+                        <span class="sa">f</span><span class="s2">"from </span><span class="si">{</span><span class="n">mask_uri_credentials</span><span class="p">(</span><span class="n">rel_src</span><span class="o">.</span><span class="n">uri</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+                    <span class="p">)</span>
+                    <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Registering </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">registering</span><span class="p">)</span>
+                    <span class="n">heartbeat</span><span class="o">.</span><span class="n">begin</span><span class="p">(</span><span class="n">registering</span><span class="p">)</span>
+                    <span class="n">rel_ds</span> <span class="o">=</span> <span class="n">data_source_from_uri</span><span class="p">(</span>
+                        <span class="n">rel_src</span><span class="o">.</span><span class="n">uri</span><span class="p">,</span>
+                        <span class="n">query</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">query</span><span class="p">,</span>
+                        <span class="n">schema_hints</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">schema_hints</span><span class="p">,</span>
+                    <span class="p">)</span>
+                    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rel_ds</span><span class="p">,</span> <span class="n">FileDataSource</span><span class="p">):</span>
+                        <span class="n">rel_ds</span><span class="o">.</span><span class="n">mark_repeated_format_sqls</span><span class="p">(</span><span class="n">repeated_format_sqls</span><span class="p">)</span>
+                    <span class="n">register_streaming_relationship</span><span class="p">(</span>
+                        <span class="n">context</span><span class="p">,</span>
+                        <span class="n">rel_src</span><span class="o">.</span><span class="n">relationship_type</span><span class="p">,</span>
+                        <span class="n">rel_ds</span><span class="p">,</span>
+                        <span class="n">source_col</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">source_col</span><span class="p">,</span>
+                        <span class="n">target_col</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">target_col</span><span class="p">,</span>
+                        <span class="n">id_col</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">id_col</span><span class="p">,</span>
+                        <span class="n">allow_multi_edges</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">allow_multi_edges</span><span class="p">,</span>
+                        <span class="n">source_entity_type</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">source_entity_type</span><span class="p">,</span>
+                        <span class="n">target_entity_type</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">target_entity_type</span><span class="p">,</span>
+                    <span class="p">)</span>
+                    <span class="n">heartbeat</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+                    <span class="n">registering</span> <span class="o">=</span> <span class="kc">None</span>
+                    <span class="n">sources_since_cycle</span> <span class="o">+=</span> <span class="mi">1</span>
+                    <span class="k">if</span> <span class="n">cycle_every</span> <span class="ow">and</span> <span class="n">sources_since_cycle</span> <span class="o">&gt;=</span> <span class="n">cycle_every</span><span class="p">:</span>
+                        <span class="n">cycle_streaming_connection</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+                        <span class="n">sources_since_cycle</span> <span class="o">=</span> <span class="mi">0</span>
+                        <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                            <span class="n">_log_cycle_memory</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
 
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 — any registration failure is fatal: there is no in-memory fallback once streaming is requested</span>
+            <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" (</span><span class="si">{</span><span class="n">registering</span><span class="si">}</span><span class="s2">)"</span> <span class="k">if</span> <span class="n">registering</span> <span class="k">else</span> <span class="s2">""</span>
             <span class="k">raise</span> <span class="n">click</span><span class="o">.</span><span class="n">ClickException</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"Could not register a data source for streaming: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span>
+                <span class="sa">f</span><span class="s2">"Could not register a data source for streaming</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2"> [</span><span class="si">{</span><span class="n">_process_memory_summary</span><span class="p">()</span><span class="si">}</span><span class="s2">]"</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
 
         <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Streaming </span><span class="si">{</span><span class="n">n_queries</span><span class="si">}</span><span class="s2"> query/queries (out-of-core) …"</span><span class="p">)</span>
