@@ -1398,6 +1398,101 @@
             <span class="p">)</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_MaterialisationWatch</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Report every forced lazy-frame materialisation during a streaming run.</span>
+
+<span class="sd">    Board 86bd08byt: a synthetic merge at production shape showed DuckDB</span>
+<span class="sd">    freeing its memory after a wide merge while the process kept 3-5x that</span>
+<span class="sd">    resident, and closing the connection released all of it -- yet the real</span>
+<span class="sd">    pipeline's own note says cycling freed "~207MB, once". Whatever held</span>
+<span class="sd">    the 11-17 GB in the crashed runs therefore survives a connection cycle,</span>
+<span class="sd">    which means it lives on the Python side. The prime suspect is</span>
+<span class="sd">    :class:`~pycypher.backends.duckdb_backend.DuckDBLazyFrame`: any pandas</span>
+<span class="sd">    attribute or item access on a registered table's frame materialises</span>
+<span class="sd">    the whole table with ``fetchdf()`` and caches it for the object's</span>
+<span class="sd">    lifetime. The repo already counts those through</span>
+<span class="sd">    :func:`~pycypher.backends.duckdb_backend.count_materialisations`; this</span>
+<span class="sd">    opens that scope around the whole streaming run and logs each event</span>
+<span class="sd">    with the ``file:line`` that forced it, so a run's log names every</span>
+<span class="sd">    pandas copy it made.</span>
+
+<span class="sd">    On by default (a forced materialisation in a streaming run is the</span>
+<span class="sd">    out-of-core guarantee being lost, so it is worth a WARNING); set</span>
+<span class="sd">    ``PYCYPHER_LOG_MATERIALISATIONS=0`` to disable. The stack walk runs</span>
+<span class="sd">    once per event, so a clean run pays nothing. Not a context manager on</span>
+<span class="sd">    purpose: ``_try_streaming_run``'s body is long and already nested, so</span>
+<span class="sd">    the caller starts it before registration and stops it in its</span>
+<span class="sd">    ``finally``.</span>
+<span class="sd">    """</span>
+
+    <span class="n">ENV_VAR</span> <span class="o">=</span> <span class="s2">"PYCYPHER_LOG_MATERIALISATIONS"</span>
+    <span class="n">MAX_EVENTS_PER_REPORT</span> <span class="o">=</span> <span class="mi">20</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">enabled</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">enabled</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_enabled_from_env</span><span class="p">()</span> <span class="k">if</span> <span class="n">enabled</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">enabled</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_scope</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_reported</span> <span class="o">=</span> <span class="mi">0</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_enabled_from_env</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="n">ENV_VAR</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">raw</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"0"</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">,</span> <span class="s2">"no"</span><span class="p">,</span> <span class="s2">"off"</span><span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">start</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_MaterialisationWatch</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Open the counting scope (no-op when disabled)."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">enabled</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scope</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">pycypher.backends.duckdb_backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">count_materialisations</span>
+
+            <span class="bp">self</span><span class="o">.</span><span class="n">_scope</span> <span class="o">=</span> <span class="n">count_materialisations</span><span class="p">(</span><span class="n">capture_stack</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">log</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scope</span><span class="o">.</span><span class="fm">__enter__</span><span class="p">()</span>
+        <span class="k">return</span> <span class="bp">self</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">stop</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Close the counting scope; safe to call when never started."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scope</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_scope</span><span class="o">.</span><span class="fm">__exit__</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_scope</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">report</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">phase</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Log every materialisation recorded since the last report."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">log</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">shared.logger</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOGGER</span>
+
+        <span class="n">new</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_reported</span> <span class="p">:]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_reported</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">events</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">new</span><span class="p">[:</span> <span class="bp">self</span><span class="o">.</span><span class="n">MAX_EVENTS_PER_REPORT</span><span class="p">]:</span>
+            <span class="n">LOGGER</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"Forced materialisation during </span><span class="si">%s</span><span class="s2">: </span><span class="si">%d</span><span class="s2"> columns x </span><span class="si">%d</span><span class="s2"> rows "</span>
+                <span class="s2">"at </span><span class="si">%s</span><span class="s2"> </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">phase</span><span class="p">,</span>
+                <span class="nb">len</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">columns</span><span class="p">),</span>
+                <span class="n">event</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span>
+                <span class="n">event</span><span class="o">.</span><span class="n">origin</span> <span class="ow">or</span> <span class="s2">"&lt;unknown origin&gt;"</span><span class="p">,</span>
+                <span class="n">_process_memory_summary</span><span class="p">(),</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">new</span><span class="p">)</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">MAX_EVENTS_PER_REPORT</span><span class="p">:</span>
+            <span class="n">LOGGER</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"... and </span><span class="si">%d</span><span class="s2"> more forced materialisations during </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+                <span class="nb">len</span><span class="p">(</span><span class="n">new</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">MAX_EVENTS_PER_REPORT</span><span class="p">,</span>
+                <span class="n">phase</span><span class="p">,</span>
+            <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">summary</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Log the run's totals."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">log</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">shared.logger</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOGGER</span>
+
+        <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
+            <span class="s2">"Materialisations during streaming run: count=</span><span class="si">%d</span><span class="s2"> rows=</span><span class="si">%d</span><span class="s2"> </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">count</span><span class="p">,</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span>
+            <span class="n">_process_memory_summary</span><span class="p">(),</span>
+        <span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_load_query_text</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">config_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load Cypher query text from a URI or relative path.</span>
 
@@ -1993,6 +2088,10 @@
         <span class="n">backend</span><span class="o">=</span><span class="n">DuckDBBackend</span><span class="p">(</span><span class="n">database_path</span><span class="o">=</span><span class="n">scratch_path</span><span class="p">),</span>
         <span class="n">instrument</span><span class="o">=</span><span class="n">verbose</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="c1"># Board 86bd08byt: started just before registration, stopped in the</span>
+    <span class="c1"># ``finally`` below, so every forced pandas copy made during the run is</span>
+    <span class="c1"># logged with the line that made it.</span>
+    <span class="n">watch</span> <span class="o">=</span> <span class="n">_MaterialisationWatch</span><span class="p">()</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">context</span><span class="o">.</span><span class="n">set_relation_engine_enabled</span><span class="p">(</span><span class="n">pipeline_config</span><span class="o">.</span><span class="n">relation_engine</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">relation_engine_enabled</span><span class="p">(</span><span class="n">context</span><span class="p">):</span>
@@ -2033,6 +2132,7 @@
         <span class="c1"># name on the error if it fails, and heartbeat while it runs, so a</span>
         <span class="c1"># crash log says which source died and how RSS moved beforehand.</span>
         <span class="n">registering</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">watch</span><span class="o">.</span><span class="n">start</span><span class="p">()</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">with</span> <span class="n">_RegistrationHeartbeat</span><span class="p">()</span> <span class="k">as</span> <span class="n">heartbeat</span><span class="p">:</span>
                 <span class="k">for</span> <span class="n">entity_src</span> <span class="ow">in</span> <span class="n">pipeline_config</span><span class="o">.</span><span class="n">sources</span><span class="o">.</span><span class="n">entities</span><span class="p">:</span>
@@ -2056,6 +2156,7 @@
                         <span class="n">id_col</span><span class="o">=</span><span class="n">entity_src</span><span class="o">.</span><span class="n">id_col</span><span class="p">,</span>
                     <span class="p">)</span>
                     <span class="n">heartbeat</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+                    <span class="n">watch</span><span class="o">.</span><span class="n">report</span><span class="p">(</span><span class="n">registering</span> <span class="ow">or</span> <span class="s2">"source registration"</span><span class="p">)</span>
                     <span class="n">registering</span> <span class="o">=</span> <span class="kc">None</span>
                     <span class="n">sources_since_cycle</span> <span class="o">+=</span> <span class="mi">1</span>
                     <span class="k">if</span> <span class="n">cycle_every</span> <span class="ow">and</span> <span class="n">sources_since_cycle</span> <span class="o">&gt;=</span> <span class="n">cycle_every</span><span class="p">:</span>
@@ -2090,6 +2191,7 @@
                         <span class="n">target_entity_type</span><span class="o">=</span><span class="n">rel_src</span><span class="o">.</span><span class="n">target_entity_type</span><span class="p">,</span>
                     <span class="p">)</span>
                     <span class="n">heartbeat</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+                    <span class="n">watch</span><span class="o">.</span><span class="n">report</span><span class="p">(</span><span class="n">registering</span> <span class="ow">or</span> <span class="s2">"source registration"</span><span class="p">)</span>
                     <span class="n">registering</span> <span class="o">=</span> <span class="kc">None</span>
                     <span class="n">sources_since_cycle</span> <span class="o">+=</span> <span class="mi">1</span>
                     <span class="k">if</span> <span class="n">cycle_every</span> <span class="ow">and</span> <span class="n">sources_since_cycle</span> <span class="o">&gt;=</span> <span class="n">cycle_every</span><span class="p">:</span>
@@ -2132,6 +2234,7 @@
                     <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
                         <span class="sa">f</span><span class="s2">"  [</span><span class="si">{</span><span class="n">qi</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">n_queries</span><span class="si">}</span><span class="s2">] query [</span><span class="si">{</span><span class="n">q</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">] (</span><span class="si">{</span><span class="n">mutation_kind</span><span class="si">}</span><span class="s2">)"</span>
                     <span class="p">)</span>
+                    <span class="n">watch</span><span class="o">.</span><span class="n">report</span><span class="p">(</span><span class="sa">f</span><span class="s2">"query [</span><span class="si">{</span><span class="n">q</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">] (</span><span class="si">{</span><span class="n">mutation_kind</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
                 <span class="k">except</span> <span class="n">stream_errors</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
                     <span class="n">label</span> <span class="o">=</span> <span class="n">get_pipeline_error_label</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span>
                     <span class="n">tracker</span><span class="o">.</span><span class="n">handle</span><span class="p">(</span><span class="sa">f</span><span class="s2">"query [</span><span class="si">{</span><span class="n">q</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">] </span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -2147,6 +2250,7 @@
                         <span class="sa">f</span><span class="s2">"  [</span><span class="si">{</span><span class="n">qi</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">n_queries</span><span class="si">}</span><span class="s2">] query [</span><span class="si">{</span><span class="n">q</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">] "</span>
                         <span class="s2">"(no output sink; executed, result discarded)"</span>
                     <span class="p">)</span>
+                    <span class="n">watch</span><span class="o">.</span><span class="n">report</span><span class="p">(</span><span class="sa">f</span><span class="s2">"query [</span><span class="si">{</span><span class="n">q</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">] (no sink)"</span><span class="p">)</span>
                 <span class="k">except</span> <span class="n">stream_errors</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
                     <span class="n">label</span> <span class="o">=</span> <span class="n">get_pipeline_error_label</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span>
                     <span class="n">tracker</span><span class="o">.</span><span class="n">handle</span><span class="p">(</span><span class="sa">f</span><span class="s2">"query [</span><span class="si">{</span><span class="n">q</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">] </span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -2163,6 +2267,7 @@
                         <span class="sa">f</span><span class="s2">" output </span><span class="si">{</span><span class="n">si</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">sinks</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
                         <span class="sa">f</span><span class="s2">" -&gt; </span><span class="si">{</span><span class="n">mask_uri_credentials</span><span class="p">(</span><span class="n">sink</span><span class="o">.</span><span class="n">uri</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
                     <span class="p">)</span>
+                    <span class="n">watch</span><span class="o">.</span><span class="n">report</span><span class="p">(</span><span class="sa">f</span><span class="s2">"query [</span><span class="si">{</span><span class="n">q</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">] output </span><span class="si">{</span><span class="n">si</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">sinks</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
                 <span class="k">except</span> <span class="n">stream_errors</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
                     <span class="n">label</span> <span class="o">=</span> <span class="n">get_pipeline_error_label</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span>
                     <span class="n">tracker</span><span class="o">.</span><span class="n">handle</span><span class="p">(</span>
@@ -2175,9 +2280,11 @@
                 <span class="s2">"One or more queries failed (see above)."</span><span class="p">,</span>
                 <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="p">)</span>
+        <span class="n">watch</span><span class="o">.</span><span class="n">summary</span><span class="p">()</span>
         <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="s2">"Done."</span><span class="p">)</span>
         <span class="k">return</span> <span class="kc">True</span>
     <span class="k">finally</span><span class="p">:</span>
+        <span class="n">watch</span><span class="o">.</span><span class="n">stop</span><span class="p">()</span>
         <span class="c1"># Graceful-failure crash cleanup (see docs/duckdb_full_parity_design.md,</span>
         <span class="c1"># "Crash cleanup"): runs on every exit path — success, an early</span>
         <span class="c1"># ineligibility return, or an unhandled exception — so the scratch</span>
