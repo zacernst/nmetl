@@ -1,5 +1,5 @@
-ADR-010: Vectorized Scalar Function Evaluation
-===============================================
+ADR-014: Vectorized Scalar Function Evaluation
+==============================================
 
 :Status: Accepted
 :Date: 2025

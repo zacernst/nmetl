@@ -1,5 +1,5 @@
-ADR-007: Graph-Native Index Structures
-=======================================
+ADR-011: Graph-Native Index Structures
+======================================
 
 :Status: Accepted
 :Date: 2025

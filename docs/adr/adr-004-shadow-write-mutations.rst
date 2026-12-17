@@ -35,6 +35,18 @@ Implement a **two-phase shadow-write pattern** in ``Context``:
 All write-path operations go through ``MutationEngine``, which delegates
 to Context's shadow layer.
 
+Alternatives Considered
+-----------------------
+
+1. **Direct mutation** — Simplest implementation but breaks atomicity; no
+   recovery from partial failures.
+
+2. **Per-clause checkpoints** — More granular but significantly more complex;
+   unclear what "partial success" means for a multi-clause query.
+
+3. **Undo log with replay** — Possible but adds complexity for a scenario
+   where discard-and-retry is simpler and sufficient.
+
 Consequences
 ------------
 

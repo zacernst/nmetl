@@ -1,5 +1,5 @@
-ADR-003: Pydantic-Based Strongly-Typed AST Models
-==================================================
+ADR-009: Pydantic-Based Strongly-Typed AST Models
+=================================================
 
 :Status: Accepted
 :Date: 2024

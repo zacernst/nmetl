@@ -1,4 +1,4 @@
-ADR-011: Grammar Rule Mixins Package Split
+ADR-015: Grammar Rule Mixins Package Split
 ==========================================
 
 :Status: Accepted
