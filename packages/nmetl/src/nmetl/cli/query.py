@@ -144,7 +144,10 @@ def _profile_query(
 ) -> None:
     """Execute query with profiling and display detailed breakdown."""
     from pycypher.ingestion.context_builder import ContextBuilder
-    from nmetl.nmetl_cli import _parse_entity_arg, _parse_rel_arg
+    from nmetl.cli.common import (
+        parse_entity_arg as _parse_entity_arg,
+        parse_rel_arg as _parse_rel_arg,
+    )
     from pycypher.query_profiler import QueryProfiler
     from pycypher.star import Star
 

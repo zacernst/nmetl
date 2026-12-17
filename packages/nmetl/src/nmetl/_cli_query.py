@@ -337,13 +337,13 @@ def register(cli_group: click.Group) -> None:
         import time
 
         from pycypher.ingestion.context_builder import ContextBuilder
-        from nmetl.nmetl_cli import (
-            _ADHOC_QUERY_ERRORS,
-            _cli_error,
-            _get_adhoc_error_label,
-            _load_data_source,
-            _parse_entity_arg,
-            _parse_rel_arg,
+        from nmetl.cli.common import (
+            ADHOC_QUERY_ERRORS as _ADHOC_QUERY_ERRORS,
+            cli_error as _cli_error,
+            get_adhoc_error_label as _get_adhoc_error_label,
+            load_data_source as _load_data_source,
+            parse_entity_arg as _parse_entity_arg,
+            parse_rel_arg as _parse_rel_arg,
         )
         from pycypher.star import Star
 
@@ -477,7 +477,7 @@ def _handle_explain(query_text: str) -> None:
     import time as _time
 
     from pycypher.grammar_parser import GrammarParser
-    from nmetl.nmetl_cli import _cli_error
+    from nmetl.cli.common import cli_error as _cli_error
     from pycypher.semantic_validator import SemanticValidator
 
     parser = GrammarParser()
@@ -557,7 +557,7 @@ def _emit_results(
     elapsed: float,
 ) -> None:
     """Determine output format and write/print results."""
-    from nmetl.nmetl_cli import _cli_error
+    from nmetl.cli.common import cli_error as _cli_error
 
     effective_fmt = fmt
 
