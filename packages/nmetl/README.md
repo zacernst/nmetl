@@ -12,12 +12,18 @@ one way only: `nmetl` imports `pycypher`; `pycypher` never imports `nmetl`.
 ## Installation
 
 Inside the monorepo the package is a uv workspace member and is installed by
-`uv sync`. Standalone:
+`uv sync`, which is currently the only way to install it:
 
 ```bash
-pip install nmetl            # pulls in pycypher
-pip install "nmetl[neo4j]"   # adds the Neo4j driver for the Neo4j sink
+git clone https://github.com/zacernst/nmetl.git
+cd nmetl
+uv sync
 ```
+
+> **Not on PyPI yet.** `pip install nmetl` does not work — no release has been
+> published. The Neo4j sink's extra is declared as `nmetl[neo4j]` in
+> `pyproject.toml` and will apply once a release exists; inside the workspace,
+> install the driver directly.
 
 ## Quick start
 
