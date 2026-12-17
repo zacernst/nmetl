@@ -91,34 +91,50 @@ class TestNoIterrows:
 
 
 # ---------------------------------------------------------------------------
-# Category 2 — Performance: 10k rows complete in < 120 ms
+# Category 2 — Performance: 10k rows complete inside _THRESHOLD_MS
 # ---------------------------------------------------------------------------
 
 _N = 10_000
-from _perf_helpers import perf_threshold
+
+#: Seeded so the frame these tests time is identical every run -- one
+#: less thing varying in a wall-clock measurement. Also the non-legacy
+#: numpy random API (NPY002).
+_RNG = np.random.default_rng(0)
+from _perf_helpers import measure_fastest, perf_threshold
 
 _THRESHOLD_MS = perf_threshold(
     250
 )  # budget per call; iterrows typically 200-500ms at N=10k
-# Threshold is generous to avoid flaky failures under CPU contention
-# (CI, parallel test runs, multi-agent sessions).  Vectorized path
-# typically completes in 15-40ms on an idle machine.
+# The bound is generous on purpose -- perf_threshold widens it again under
+# xdist (x2) and in CI (x3). The vectorised path completes in 15-40ms on an
+# idle machine, so the gap to 250 is not the margin it looks like: a single
+# timed call can swallow a GC pause or a scheduling stall and blow through
+# any bound. The tests below take the fastest of several calls for that
+# reason; widening alone was not enough and had already been tried.
 
 
 class TestPerformanceNodeRows:
     def test_build_node_rows_large_df_performance(self) -> None:
-        """_build_node_rows on 10k rows must complete in < 120 ms.
+        """_build_node_rows on 10k rows must stay inside the budget.
 
-        Red-phase: the iterrows() path typically takes 200-500ms on 10k rows
-        in CPython, so it fails this threshold.  The vectorized path takes
-        roughly 15-40ms and passes easily.
+        The budget is ``_THRESHOLD_MS``, not the 120 ms this docstring used
+        to name -- it has been ``perf_threshold(250)`` for some time, which
+        is 500 ms under xdist and 750 ms in CI.
+
+        Even so, this failed a full ``-n auto`` run while measuring 15-40 ms
+        on an idle machine, which no widening of the bound explains: a single
+        timed call can absorb a GC pause or a scheduling stall of arbitrary
+        length. Timed as best-of-5 instead, since contention cannot make the
+        minimum *better*. The iterrows() path this guards against takes
+        200-500 ms per call and cannot sneak under the bound on a lucky
+        round.
         """
         df = pd.DataFrame(
             {
                 "pid": np.arange(1, _N + 1, dtype=np.int64),
                 "name": [f"user_{i}" for i in range(_N)],
-                "age": np.random.randint(18, 90, size=_N),
-                "score": np.random.random(_N),
+                "age": _RNG.integers(18, 90, size=_N),
+                "score": _RNG.random(_N),
             },
         )
         mapping = NodeMapping(
@@ -127,9 +143,10 @@ class TestPerformanceNodeRows:
             property_columns={"name": "name", "age": "age", "score": "score"},
         )
 
-        start = time.monotonic()
         rows = _build_node_rows(df, mapping)
-        elapsed_ms = (time.monotonic() - start) * 1000
+        elapsed_ms = (
+            measure_fastest(lambda: _build_node_rows(df, mapping)) * 1000
+        )
 
         assert len(rows) == _N, f"Expected {_N} rows, got {len(rows)}"
         assert elapsed_ms < _THRESHOLD_MS, (
@@ -160,12 +177,16 @@ class TestPerformanceNodeRows:
 
 class TestPerformanceRelRows:
     def test_build_rel_rows_large_df_performance(self) -> None:
-        """_build_rel_rows on 10k rows must complete in < 120 ms."""
+        """_build_rel_rows on 10k rows must stay inside the budget.
+
+        Same bound and same best-of-5 timing as the node-row test above; see
+        its docstring for why one timed call is not enough.
+        """
         df = pd.DataFrame(
             {
                 "src": np.arange(1, _N + 1, dtype=np.int64),
                 "tgt": np.arange(_N + 1, 2 * _N + 1, dtype=np.int64),
-                "since": np.random.randint(2000, 2024, size=_N),
+                "since": _RNG.integers(2000, 2024, size=_N),
             },
         )
         mapping = RelationshipMapping(
@@ -177,9 +198,10 @@ class TestPerformanceRelRows:
             property_columns={"since": "since"},
         )
 
-        start = time.monotonic()
         rows = _build_rel_rows(df, mapping)
-        elapsed_ms = (time.monotonic() - start) * 1000
+        elapsed_ms = (
+            measure_fastest(lambda: _build_rel_rows(df, mapping)) * 1000
+        )
 
         assert len(rows) == _N, f"Expected {_N} rows, got {len(rows)}"
         assert elapsed_ms < _THRESHOLD_MS, (

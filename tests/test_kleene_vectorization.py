@@ -34,7 +34,7 @@ import time
 
 import pandas as pd
 import pytest
-from _perf_helpers import perf_threshold
+from _perf_helpers import measure_speedup, perf_threshold
 from pycypher.boolean_evaluator import kleene_and, kleene_or, kleene_xor
 from pycypher.relational_models import (
     ID_COLUMN,
@@ -104,7 +104,7 @@ class TestKleeneAndTruthTable:
     """Full 3×3 truth table for Kleene AND."""
 
     @pytest.mark.parametrize(
-        "lv,rv,expected_null",
+        ("lv", "rv", "expected_null"),
         [
             (True, True, False),
             (True, None, True),
@@ -118,7 +118,7 @@ class TestKleeneAndTruthTable:
         self,
         lv: object,
         rv: object,
-        expected_null: bool,
+        expected_null: bool,  # noqa: FBT001 - parametrize value, by name
     ) -> None:
         left = _make_series([lv])
         right = _make_series([rv])
@@ -130,7 +130,7 @@ class TestKleeneAndTruthTable:
         )
 
     @pytest.mark.parametrize(
-        "lv,rv,expected",
+        ("lv", "rv", "expected"),
         [
             (True, True, True),
             (True, False, False),
@@ -144,7 +144,7 @@ class TestKleeneAndTruthTable:
         self,
         lv: object,
         rv: object,
-        expected: bool,
+        expected: bool,  # noqa: FBT001 - parametrize value, injected by name
     ) -> None:
         left = _make_series([lv])
         right = _make_series([rv])
@@ -161,7 +161,7 @@ class TestKleeneOrTruthTable:
     """Full 3×3 truth table for Kleene OR."""
 
     @pytest.mark.parametrize(
-        "lv,rv,expected_null",
+        ("lv", "rv", "expected_null"),
         [
             (False, False, False),
             (False, None, True),  # null OR false = null
@@ -175,7 +175,7 @@ class TestKleeneOrTruthTable:
         self,
         lv: object,
         rv: object,
-        expected_null: bool,
+        expected_null: bool,  # noqa: FBT001 - parametrize value, by name
     ) -> None:
         left = _make_series([lv])
         right = _make_series([rv])
@@ -187,7 +187,7 @@ class TestKleeneOrTruthTable:
         )
 
     @pytest.mark.parametrize(
-        "lv,rv,expected",
+        ("lv", "rv", "expected"),
         [
             (True, True, True),
             (True, False, True),
@@ -201,7 +201,7 @@ class TestKleeneOrTruthTable:
         self,
         lv: object,
         rv: object,
-        expected: bool,
+        expected: bool,  # noqa: FBT001 - parametrize value, injected by name
     ) -> None:
         left = _make_series([lv])
         right = _make_series([rv])
@@ -218,7 +218,7 @@ class TestKleeneXorTruthTable:
     """Full 3×3 truth table for Kleene XOR."""
 
     @pytest.mark.parametrize(
-        "lv,rv",
+        ("lv", "rv"),
         [
             (True, None),
             (False, None),
@@ -234,7 +234,7 @@ class TestKleeneXorTruthTable:
         )
 
     @pytest.mark.parametrize(
-        "lv,rv,expected",
+        ("lv", "rv", "expected"),
         [
             (True, True, False),
             (True, False, True),
@@ -246,7 +246,7 @@ class TestKleeneXorTruthTable:
         self,
         lv: object,
         rv: object,
-        expected: bool,
+        expected: bool,  # noqa: FBT001 - parametrize value, injected by name
     ) -> None:
         result = kleene_xor(_make_series([lv]), _make_series([rv]))
         assert not pd.isna(result.iloc[0])
@@ -325,7 +325,8 @@ class TestKleenePdNAHandling:
 
 
 # ---------------------------------------------------------------------------
-# Category 2 — Performance: vectorised must be ≥ 5× faster than Python loops
+# Category 2 - Performance: vectorised must beat the Python-loop baseline
+# (2x floor; about 2.6x in practice -- see TestKleenePerformance)
 # ---------------------------------------------------------------------------
 
 
@@ -352,10 +353,40 @@ def _reference_kleene_and(left: pd.Series, right: pd.Series) -> pd.Series:
 
 
 class TestKleenePerformance:
-    """Vectorised Kleene functions must be ≥ 5× faster than the Python-loop baseline."""
+    """Vectorised Kleene functions must beat the Python-loop baseline.
+
+    The margin was smaller than it looked. Measured on an idle machine, the
+    vectorised ``kleene_and`` is **2.6x** the Python loop, not the 5x these
+    docstrings used to claim -- the assertion has read ``>= 2.0`` for some
+    time while the prose around it said 5, so the prose is corrected rather
+    than the threshold raised to something the code has never met.
+
+    2.6 against a floor of 2.0 is 30% of headroom, which is why the ratio test
+    used to fail under ``-n auto`` on a loaded machine and pass on its own.
+    Two changes, and the second matters as much as the first:
+
+    * The measurement is interleaved and best-of-N -- see
+      ``_perf_helpers.measure_speedup``.
+    * The floor is set against the failure the test exists to catch, not
+      against this machine's best case. Replacing the vectorised path with
+      the Python loop makes both sides the same code and the ratio ~1.0, so
+      1.5 is a 50% margin over the thing being guarded.
+
+    The second change is there because the sibling test in
+    ``test_not_vectorization.py`` kept its development-machine figure as the
+    bar and then failed CI at 1.73x: these ratios are hardware-dependent --
+    different CPU, different numpy build -- so pinning any one machine's
+    observed speedup fails on another. 2.5-2.6x here on this machine, and the
+    figure on a GitHub runner is lower but has not been measured, which is
+    itself the reason not to assert it.
+    """
 
     REPS = 50
     N = 5_000
+
+    #: Interleaved timing rounds handed to :func:`measure_speedup`. Observed
+    #: spread with that scheme is 2.5-2.6x on this machine.
+    ROUNDS = 5
 
     @pytest.fixture
     def large_bool_series(self) -> tuple[pd.Series, pd.Series]:
@@ -373,26 +404,27 @@ class TestKleenePerformance:
         self,
         large_bool_series: tuple[pd.Series, pd.Series],
     ) -> None:
-        """kleene_and on 5 000 rows × 50 reps must be ≥ 5× faster than baseline."""
+        """kleene_and on 5 000 rows × 50 reps must be ≥ 2× the Python loop."""
         left, right = large_bool_series
 
-        # Baseline: reference Python-loop implementation
-        start = time.perf_counter()
-        for _ in range(self.REPS):
-            _reference_kleene_and(left, right)
-        baseline = time.perf_counter() - start
+        def _baseline() -> None:
+            for _ in range(self.REPS):
+                _reference_kleene_and(left, right)
 
-        # Under test: vectorised implementation
-        start = time.perf_counter()
-        for _ in range(self.REPS):
-            kleene_and(left, right)
-        vectorised = time.perf_counter() - start
+        def _candidate() -> None:
+            for _ in range(self.REPS):
+                kleene_and(left, right)
 
-        speedup = baseline / vectorised if vectorised > 0 else float("inf")
-        assert speedup >= 2.0, (
-            f"kleene_and vectorised ({vectorised:.3f}s) should be ≥ 2× faster than "
-            f"the Python-loop baseline ({baseline:.3f}s), got {speedup:.1f}×. "
-            "The list-comprehension implementation is not yet replaced."
+        baseline, vectorised, speedup = measure_speedup(
+            _baseline, _candidate, rounds=self.ROUNDS
+        )
+        assert speedup >= 1.5, (
+            f"kleene_and vectorised ({vectorised:.3f}s) should be ≥ 1.5× "
+            f"faster than the Python-loop baseline ({baseline:.3f}s), got "
+            f"{speedup:.1f}×, best of {self.ROUNDS} interleaved rounds. "
+            "The list-comprehension implementation is not yet replaced. "
+            "Expect about 2.6× on a developer machine and less on CI; a "
+            "result near 1× means the vectorised path is not being taken."
         )
 
     def test_kleene_and_absolute_threshold(
@@ -511,8 +543,8 @@ class TestKleeneQueryIntegration:
         bool_star: Star,
     ) -> None:
         """100 compound-AND queries on 5 000-row frame must complete in < 2s total."""
-        REPS = 100
-        THRESHOLD = 2.0
+        reps = 100
+        threshold = 2.0
 
         # Warm up parse cache
         bool_star.execute_query(
@@ -520,13 +552,14 @@ class TestKleeneQueryIntegration:
         )
 
         start = time.perf_counter()
-        for _ in range(REPS):
+        for _ in range(reps):
             bool_star.execute_query(
                 "MATCH (p:Person) WHERE p.active AND p.age > 30 RETURN p.age",
             )
         elapsed = time.perf_counter() - start
 
-        assert elapsed < THRESHOLD, (
-            f"{REPS} compound-AND queries on 5 000-row frame took {elapsed:.3f}s "
-            f"(threshold {THRESHOLD}s). Kleene vectorisation may not be active."
+        assert elapsed < threshold, (
+            f"{reps} compound-AND queries on 5 000-row frame took "
+            f"{elapsed:.3f}s (threshold {threshold}s). Kleene vectorisation "
+            f"may not be active."
         )

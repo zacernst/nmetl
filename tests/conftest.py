@@ -42,6 +42,51 @@ def _clear_pending_sigalrm():
 
 
 # ---------------------------------------------------------------------------
+# Circuit breaker cleanup — prevent backend selection contamination
+# ---------------------------------------------------------------------------
+# ``backend_engine._circuit_breaker`` is a module-level singleton, and
+# ``select_backend(hint="auto", estimated_rows>=100_000)`` filters its
+# candidate list through ``cb.is_available(name)``.  A test that opens a
+# circuit therefore changes which backend every later test is given.
+#
+# ``TestHealthCheckedSelection::test_fallback_on_open_circuit`` does exactly
+# that: it records ``failure_threshold`` failures for ``polars`` to prove the
+# fallback skips an open circuit.  Its class resets the breaker in
+# ``setup_method`` -- before each test, never after -- so the circuit is left
+# OPEN for whatever runs next.
+#
+# In plain file order nothing breaks, because two more tests in that class
+# follow it and ``setup_method`` resets ahead of each.  What makes it bite is
+# ``-n auto``: xdist's default ``--dist load`` hands each test to whichever
+# worker is free, so the subset a given worker runs -- and the order it runs
+# them in -- varies between sessions, while ``_circuit_breaker`` is a global
+# in each worker *process*.  Let that test and a consumer of auto-selection
+# land on one worker in that order and the consumer gets duckdb.
+#
+# Reproduced directly, with this fixture disabled and the two run in that
+# order:
+#
+#     AssertionError: assert 'duckdb' == 'polars'
+#
+# which is why it passed alone and failed in a full parallel run.
+#
+# Resetting after every test makes the ordering irrelevant rather than
+# fortunate.  ``reset()`` with no argument clears all backends to CLOSED and
+# costs three dict clears.
+
+
+@pytest.fixture(autouse=True)
+def _reset_backend_circuit_breaker():
+    """Close every backend circuit after each test."""
+    yield
+    try:
+        from pycypher.backend_engine import get_circuit_breaker
+    except ImportError:  # pragma: no cover - backend_engine always imports
+        return
+    get_circuit_breaker().reset()
+
+
+# ---------------------------------------------------------------------------
 # Logger level cleanup — prevent log level contamination between tests
 # ---------------------------------------------------------------------------
 # Tests that use caplog.at_level(logging.DEBUG, logger="shared.logger") can
@@ -95,6 +140,54 @@ _MARKER_TIMEOUTS = {
 }
 
 
+#: Directory fragment -> markers to apply to every test under it.
+_PATH_MARKERS: list[tuple[str, list[str]]] = [
+    ("benchmarks/", ["performance"]),
+    ("large_dataset/", ["integration", "slow"]),
+    ("load_testing/", ["performance", "slow"]),
+    ("property_based/", ["unit"]),
+]
+
+#: Filename fragment -> markers to apply to the tests in it.
+_NAME_MARKERS: list[tuple[str, list[str]]] = [
+    ("_e2e_", ["integration"]),
+    ("_end_to_end", ["integration"]),
+    ("_performance_", ["performance"]),
+    ("_security_", ["security"]),
+]
+
+
+def _apply_markers(
+    item: pytest.Item,
+    haystack: str,
+    table: list[tuple[str, list[str]]],
+) -> None:
+    """Add each marker whose pattern appears in *haystack*.
+
+    An explicit ``@pytest.mark.X`` on the test always wins, so a marker
+    already present is never re-added.
+    """
+    for pattern, markers in table:
+        if pattern in haystack:
+            for name in markers:
+                if not item.get_closest_marker(name):
+                    item.add_marker(getattr(pytest.mark, name))
+
+
+def _apply_marker_timeout(item: pytest.Item) -> None:
+    """Apply the first matching per-marker timeout, if any.
+
+    A ``@pytest.mark.timeout`` written on the test takes precedence and stops
+    this doing anything.
+    """
+    if item.get_closest_marker("timeout"):
+        return
+    for marker_name, seconds in _MARKER_TIMEOUTS.items():
+        if item.get_closest_marker(marker_name):
+            item.add_marker(pytest.mark.timeout(seconds))
+            return
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Auto-apply markers based on file paths and apply per-marker timeouts.
 
@@ -110,44 +203,11 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     These are only applied when the test does **not** already carry the
     marker, so explicit ``@pytest.mark.X`` always wins.
     """
-    _PATH_MARKERS: list[tuple[str, list[str]]] = [
-        ("benchmarks/", ["performance"]),
-        ("large_dataset/", ["integration", "slow"]),
-        ("load_testing/", ["performance", "slow"]),
-        ("property_based/", ["unit"]),
-    ]
-    _NAME_MARKERS: list[tuple[str, list[str]]] = [
-        ("_e2e_", ["integration"]),
-        ("_end_to_end", ["integration"]),
-        ("_performance_", ["performance"]),
-        ("_security_", ["security"]),
-    ]
-
     for item in items:
         fspath = str(item.fspath)
-
-        # Auto-apply markers from directory conventions
-        for pattern, markers in _PATH_MARKERS:
-            if pattern in fspath:
-                for m in markers:
-                    if not item.get_closest_marker(m):
-                        item.add_marker(getattr(pytest.mark, m))
-
-        # Auto-apply markers from filename conventions
-        fname = Path(fspath).name
-        for pattern, markers in _NAME_MARKERS:
-            if pattern in fname:
-                for m in markers:
-                    if not item.get_closest_marker(m):
-                        item.add_marker(getattr(pytest.mark, m))
-
-        # Apply per-marker timeouts
-        if item.get_closest_marker("timeout"):
-            continue  # explicit timeout takes precedence
-        for marker_name, seconds in _MARKER_TIMEOUTS.items():
-            if item.get_closest_marker(marker_name):
-                item.add_marker(pytest.mark.timeout(seconds))
-                break
+        _apply_markers(item, fspath, _PATH_MARKERS)
+        _apply_markers(item, Path(fspath).name, _NAME_MARKERS)
+        _apply_marker_timeout(item)
 
 
 FIXTURES_DATA = Path(__file__).parent / "fixtures" / "data"
@@ -547,7 +607,9 @@ def spark_session():  # type: ignore[return]
         spark.sparkContext.setLogLevel("WARN")
         yield spark
         spark.stop()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - as with Neo4j above, any failure
+        # starting a session means there is no usable Spark here, and
+        # getOrCreate raises several unrelated types for that.
         pytest.skip(f"Could not connect to Spark ({master}): {exc}")
 
 
@@ -574,7 +636,9 @@ def neo4j_driver():  # type: ignore[return]
         driver.verify_connectivity()
         yield driver
         driver.close()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - any failure here means
+        # there is no usable Neo4j to test against, and the driver raises
+        # several unrelated types for that; the test is skipped either way.
         pytest.skip(f"Could not connect to Neo4j ({uri}): {exc}")
 
 
