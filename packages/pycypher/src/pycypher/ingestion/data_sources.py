@@ -34,14 +34,17 @@ from __future__ import annotations
 
 import hashlib
 import re
+import sys
 from abc import ABC, abstractmethod
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-import pandas as pd
 import pyarrow as pa
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 from pycypher.ingestion.security import (
     SecurityError,
@@ -988,6 +991,19 @@ class ArrowDataSource(DataSource):
         return self._table
 
 
+def _is_pandas_dataframe(obj: object) -> bool:
+    """True if *obj* is a pandas DataFrame.
+
+    Checked through ``sys.modules`` rather than ``import pandas`` so that
+    a caller who never imported pandas never forces the import — pandas
+    is an optional runtime dependency of this module, not a required one.
+    """
+    pandas_module = sys.modules.get("pandas")
+    return pandas_module is not None and isinstance(
+        obj, pandas_module.DataFrame
+    )
+
+
 # ---------------------------------------------------------------------------
 # Factory
 # ---------------------------------------------------------------------------
@@ -1045,7 +1061,7 @@ def data_source_from_uri(
     """
     if isinstance(uri, pa.Table):
         return ArrowDataSource(uri)
-    if isinstance(uri, pd.DataFrame):
+    if _is_pandas_dataframe(uri):
         return DataFrameDataSource(uri, schema_hints=schema_hints)
     if not isinstance(uri, str):
         from pycypher.exceptions import WrongCypherTypeError

@@ -146,7 +146,6 @@ from pycypher.exceptions import (
     WrongCypherTypeError,
 )
 from pycypher.ingestion import ContextBuilder
-from pycypher.pipeline import Pipeline, PipelineContext, PipelineResult, Stage
 from pycypher.relational_models import (
     ID_COLUMN,
     RELATIONSHIP_SOURCE_COLUMN,
@@ -157,8 +156,6 @@ from pycypher.relational_models import (
     RelationshipMapping,
     RelationshipTable,
 )
-from pycypher.semantic_validator import SemanticValidator, validate_query
-from pycypher.star import ResultCache, Star, get_cache_stats
 
 __version__ = "0.0.19"
 
@@ -219,8 +216,40 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str) -> type:
+#: Names deferred to their defining module so that merely importing
+#: ``pycypher`` (or any of its submodules, since Python runs a package's
+#: ``__init__.py`` before any of its submodules) does not also pull in
+#: ``star.py`` and everything it touches (``binding_frame``,
+#: ``clause_executor``, ``mutation_engine``, etc.) — all of which import
+#: pandas at module scope and have no pandas-free path.
+#:
+#: Making that subtree pandas-free is deliberately out of scope: it is the
+#: evaluation engine, where a DataFrame is the working representation rather
+#: than an implementation detail. The constraint this table satisfies is
+#: narrower — a caller that only needs ``ContextBuilder``/``Context`` to build
+#: a query context should never be forced to import pandas transitively.
+#: ``tests/test_pandas_free_import.py`` is what holds that property in place.
+_LAZY_SUBMODULE_ATTRS: dict[str, str] = {
+    "Pipeline": "pycypher.pipeline",
+    "PipelineContext": "pycypher.pipeline",
+    "PipelineResult": "pycypher.pipeline",
+    "Stage": "pycypher.pipeline",
+    "SemanticValidator": "pycypher.semantic_validator",
+    "validate_query": "pycypher.semantic_validator",
+    "ResultCache": "pycypher.star",
+    "Star": "pycypher.star",
+    "get_cache_stats": "pycypher.star",
+}
+
+
+def __getattr__(name: str) -> object:
     """Lazy attribute lookup with typo suggestions against ``__all__``."""
+    if name in _LAZY_SUBMODULE_ATTRS:
+        import importlib
+
+        module = importlib.import_module(_LAZY_SUBMODULE_ATTRS[name])
+        return getattr(module, name)
+
     import difflib
 
     matches = difflib.get_close_matches(name, __all__, n=1, cutoff=0.6)

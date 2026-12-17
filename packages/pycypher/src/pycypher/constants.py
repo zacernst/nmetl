@@ -10,10 +10,12 @@ breaks two circular-import cycles:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import pandas as pd
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 # ---------------------------------------------------------------------------
 # Column-name constants
@@ -47,6 +49,8 @@ def _null_series(n: int, *, index: Any = None) -> pd.Series:
         A ``pd.Series`` of dtype ``object`` filled with ``None``.
 
     """
+    import pandas as pd
+
     arr = np.empty(n, dtype=object)
     arr[:] = None
     return pd.Series(arr, dtype=object, index=index)
@@ -79,6 +83,8 @@ def _broadcast_series(
         A ``pd.Series`` of length *n*.
 
     """
+    import pandas as pd
+
     if n == 0:
         return pd.Series([], dtype=dtype or object, index=index)
     if val is None:
