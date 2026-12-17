@@ -275,6 +275,6 @@ Reset Spark State
 .. code-block:: bash
 
    make spark-down
-   docker volume rm pycypher-nmetl_spark-events
+   docker volume rm nmetl_spark-events
    make spark-up
 

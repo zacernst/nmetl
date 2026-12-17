@@ -25,7 +25,7 @@ Initial Setup
 
    # Clone the repository
    git clone <repository-url>
-   cd pycypher-nmetl
+   cd nmetl
 
    # Install dependencies (uv manages the workspace virtualenv)
    uv sync
