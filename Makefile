@@ -317,6 +317,21 @@ import-cycles:
 import-cycles-ratchet:
 	@uv run python scripts/check_import_cycles.py --ratchet
 
+# Ratchet ruff violations against scripts/ruff_baseline.txt (counts may fall,
+# never rise). Run --write-baseline after fixing violations to lock the gain in.
+lint-ratchet:
+	uv run python scripts/check_lint_ratchet.py --ratchet
+
+lint-baseline:
+	uv run python scripts/check_lint_ratchet.py --write-baseline
+
+# Ratchet ty diagnostics on packages/ against scripts/ty_baseline.txt.
+typecheck-ratchet:
+	uv run python scripts/check_type_ratchet.py --ratchet
+
+typecheck-baseline:
+	uv run python scripts/check_type_ratchet.py --write-baseline
+
 # Orphan module detection (zero inbound imports)
 orphans:
 	@uv run python scripts/check_orphan_modules.py
@@ -395,7 +410,7 @@ dev-check:
 	@echo "Environment OK — all required Docker variables are set."
 
 # Run format + lint + typecheck + fast tests (local CI equivalent)
-check: lock-check format lint typecheck import-cycles-ratchet test-fast
+check: lock-check format lint lint-ratchet typecheck typecheck-ratchet import-cycles-ratchet test-fast
 
 ## Code quality dashboard — complexity hotspots, lint summary, type coverage
 quality:

@@ -170,16 +170,22 @@ make watch WATCH_FILE=tests/test_foo.py   # Watch a specific test file
 ### Pre-commit Check (Before Pushing)
 
 ```bash
-make check    # Runs: lock-check → format → lint → typecheck → test-fast
+make check    # lock-check → format → lint → lint-ratchet → typecheck
+              # → typecheck-ratchet → import-cycles-ratchet → test-fast
 ```
+
+Note that `make check` runs `format`, which **rewrites files in place** —
+`git diff` after it, and run it before staging rather than after.
 
 ### Individual Tools
 
 ```bash
-make format        # ruff import sorting + format
-make lint          # ruff import check + format check + lint
-make lint-changed  # Lint only files changed vs main
-make typecheck     # ty type checker (NOT mypy)
+make format             # ruff import sorting + format
+make lint               # ruff import check + format check + lint
+make lint-changed       # Lint only files changed vs main
+make typecheck          # ty type checker (NOT mypy)
+make lint-ratchet       # Fail if any ruff rule's count grew
+make typecheck-ratchet  # Fail if any ty rule's count grew
 ```
 
 ### Ruff Configuration
@@ -189,6 +195,40 @@ Ruff is configured with `select = ["ALL"]` (strict linting). Key relaxations:
 - **Tests**: No docstrings, type annotations, or magic-value warnings required
 - **Scripts/examples**: No docstrings or annotations required
 - Line length: 79 characters
+
+### The lint and type ratchets
+
+`ruff check .` reports around a thousand violations and `ty check packages/`
+around 170 diagnostics. Both numbers are real debt, and neither can be fixed
+in one pass without touching most of the codebase — so instead of a gate that
+is permanently red (and therefore ignored), both are **ratcheted**, the same
+way import cycles already were:
+
+| | Baseline | Gate |
+|---|---|---|
+| ruff | `scripts/ruff_baseline.txt` | `make lint-ratchet` |
+| ty (`packages/` only) | `scripts/ty_baseline.txt` | `make typecheck-ratchet` |
+
+Baselines record a count **per rule**, not a single total — a total would let
+a newly introduced `F841` hide behind someone else's fixed `E501`, which is
+exactly the drift the gate exists to catch. The ty baseline tracks `error[...]`
+separately from `warning[...]`, because an error means the checker believes the
+code is wrong rather than untidy.
+
+**The policy is that the counts may fall, never rise.** If you fix violations,
+re-record so the improvement is locked in:
+
+```bash
+make lint-baseline        # after reducing ruff violations
+make typecheck-baseline   # after reducing ty diagnostics
+```
+
+If a count genuinely has to go up, re-record it and **say in the PR why**. A
+baseline raised silently is how the gate stops meaning anything.
+
+This stops the bleeding; it does not pay the debt down. Doing that is separate,
+rule-at-a-time work — good first candidates are the mechanical ones
+(`F401` unused imports, `RUF015`, `SIM105`).
 
 ### Security Scanning
 
