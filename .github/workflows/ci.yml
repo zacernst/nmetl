@@ -486,7 +486,14 @@ jobs:
           path: docs/_build/html/
           retention-days: 7
 
+      # Only main publishes. Without this guard the step also ran on
+      # pull_request builds, so an open PR overwrote the live documentation
+      # site with its own branch's content -- and whichever run finished last
+      # was what the world saw. The artifact-upload step above was already
+      # guarded; this one was not. Checking the event as well as the ref
+      # states the intent rather than relying on a PR's ref never matching.
       - name: Deploy to GitHub Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
