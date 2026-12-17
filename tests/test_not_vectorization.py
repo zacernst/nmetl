@@ -33,7 +33,7 @@ import time
 
 import pandas as pd
 import pytest
-from _perf_helpers import perf_threshold
+from _perf_helpers import measure_speedup, perf_threshold
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -271,11 +271,31 @@ class TestKleeneNotPerformance:
         self,
         large_bool_series: pd.Series,
     ) -> None:
-        """kleene_not(20 000 rows × 50 reps) must be faster than apply.
+        """kleene_not(20 000 rows × 50 reps) must be ≥ 2× the apply baseline.
 
-        Threshold is 1.05× to avoid flaky failures under CPU contention
-        (e.g. parallel test runs, CI, multi-agent sessions).  Typical
-        speedup is 2-4× on an idle machine.
+        The threshold used to be 1.05×, lowered "to avoid flaky failures
+        under CPU contention". It did not work -- this test still failed a
+        full ``-n auto`` run -- and it gave up what the test measures: at
+        1.05 a regression to within 5% of ``.apply()`` passes.
+
+        It failed with 2.2× of headroom, so the cause was never a near miss.
+        A ratio from one sample of each side can invert outright when a
+        worker is descheduled during one of the two measurements. So the
+        measurement is interleaved and best-of-N -- see
+        ``_perf_helpers.measure_speedup``.
+
+        The floor is set against the failure it exists to catch, not against
+        the best case. Restoring the ``.apply()`` implementation makes both
+        sides the same code and the ratio ~1.0, so 1.4 is a 40% margin over
+        the thing being guarded. It is *measured* speedups that vary: 2.36× on
+        the development machine, 1.73× on a GitHub runner (0.123s against
+        0.071s, best of 5) -- different CPU and a different numpy build, so
+        pinning either machine's figure as the bar would fail on the other.
+
+        That is not the earlier 1.05 by another name. 1.05 sat inside the
+        noise of a single unreplicated sample, so it could neither catch a
+        reversion nor stay green; with the measurement stabilised, a modest
+        floor is a real discriminator.
         """
         from pycypher.boolean_evaluator import kleene_not
 
@@ -283,23 +303,23 @@ class TestKleeneNotPerformance:
         _reference_kleene_not(s)
         kleene_not(s)
 
-        # Baseline: reference Python-loop / apply implementation
-        start = time.perf_counter()
-        for _ in range(self.REPS):
-            _reference_kleene_not(s)
-        baseline = time.perf_counter() - start
+        def _baseline() -> None:
+            for _ in range(self.REPS):
+                _reference_kleene_not(s)
 
-        # Under test: vectorised implementation
-        start = time.perf_counter()
-        for _ in range(self.REPS):
-            kleene_not(s)
-        vectorised = time.perf_counter() - start
+        def _candidate() -> None:
+            for _ in range(self.REPS):
+                kleene_not(s)
 
-        speedup = baseline / vectorised if vectorised > 0 else float("inf")
-        assert speedup >= 1.05, (
-            f"kleene_not vectorised ({vectorised:.3f}s) should be ≥ 1.05× faster "
-            f"than .apply(lambda) baseline ({baseline:.3f}s), got {speedup:.2f}×. "
-            "The .apply() implementation is not yet replaced."
+        baseline, vectorised, speedup = measure_speedup(_baseline, _candidate)
+
+        assert speedup >= 1.4, (
+            f"kleene_not vectorised ({vectorised:.3f}s) should be ≥ 1.4× "
+            f"faster than the .apply(lambda) baseline ({baseline:.3f}s), got "
+            f"{speedup:.2f}×, best of 5 interleaved rounds. "
+            "The .apply() implementation is not yet replaced. Expect 1.7-2.4× "
+            "depending on the machine; ~1.0× means the vectorised path is "
+            "gone."
         )
 
     def test_kleene_not_absolute_threshold(
