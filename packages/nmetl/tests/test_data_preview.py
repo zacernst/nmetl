@@ -33,7 +33,7 @@ from nmetl.data_preview import (
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture()
+@pytest.fixture
 def sample_csv(tmp_path: Path) -> Path:
     """Create a CSV with 100 rows for testing."""
     path = tmp_path / "people.csv"
@@ -52,7 +52,7 @@ def sample_csv(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.fixture()
+@pytest.fixture
 def sample_parquet(tmp_path: Path) -> Path:
     """Create a Parquet file with 200 rows for testing."""
     path = tmp_path / "data.parquet"
@@ -69,7 +69,7 @@ def sample_parquet(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.fixture()
+@pytest.fixture
 def sample_json(tmp_path: Path) -> Path:
     """Create a JSON file with 50 rows for testing."""
     import json
@@ -83,7 +83,7 @@ def sample_json(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.fixture()
+@pytest.fixture
 def arrow_table() -> pa.Table:
     """In-memory Arrow table for testing."""
     return pa.table(

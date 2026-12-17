@@ -5,7 +5,6 @@ Each test corresponds to a specific documentation section and validates that
 the example code produces the documented behavior.
 """
 
-import pytest
 
 # ---------------------------------------------------------------------------
 # Backend Delegation Guide Examples

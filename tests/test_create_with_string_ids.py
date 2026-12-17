@@ -156,7 +156,6 @@ class TestEntityLabelIndexMixedTypes:
 
     def test_label_index_build_mixed_str_int_ids(self) -> None:
         """EntityLabelIndex.build should not raise TypeError with mixed str+int IDs."""
-        import numpy as np
         from pycypher.graph_index import EntityLabelIndex
 
         df = pd.DataFrame({"__ID__": ["p1", 2, "p3", 4]})
@@ -172,7 +171,7 @@ class TestEntityLabelIndexMixedTypes:
         df = pd.DataFrame({"__ID__": ["a", 1, "b", 2]})
         index = EntityLabelIndex.build("Thing", df)
         # All original IDs should be findable
-        for eid in ["a", 1, "b", 2]:
+        for _eid in ["a", 1, "b", 2]:
             # contains uses searchsorted which may not work perfectly with
             # mixed types, but the build itself should not crash
             pass
