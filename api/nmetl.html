@@ -457,8 +457,12 @@
 <li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.format_validation_errors"><code class="docutils literal notranslate"><span class="pre">format_validation_errors()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.translate_duckdb_error"><code class="docutils literal notranslate"><span class="pre">translate_duckdb_error()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.load_data_source"><code class="docutils literal notranslate"><span class="pre">load_data_source()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.eager_validate_uri"><code class="docutils literal notranslate"><span class="pre">eager_validate_uri()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.parse_entity_arg"><code class="docutils literal notranslate"><span class="pre">parse_entity_arg()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.parse_rel_arg"><code class="docutils literal notranslate"><span class="pre">parse_rel_arg()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.load_config"><code class="docutils literal notranslate"><span class="pre">load_config()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.ErrorPolicyTracker"><code class="docutils literal notranslate"><span class="pre">ErrorPolicyTracker</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.PIPELINE_BUILTIN_LABELS"><code class="docutils literal notranslate"><span class="pre">PIPELINE_BUILTIN_LABELS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.match_error_label"><code class="docutils literal notranslate"><span class="pre">match_error_label()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.get_pipeline_error_label"><code class="docutils literal notranslate"><span class="pre">get_pipeline_error_label()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#nmetl.cli.common.get_adhoc_error_label"><code class="docutils literal notranslate"><span class="pre">get_adhoc_error_label()</span></code></a></li>
@@ -4109,12 +4113,62 @@ the field path and a human-readable message.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>action</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – A zero-argument callable that performs the data load.</p></li>
-<li><p><strong>kind</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Source kind (<code class="docutils literal notranslate"><span class="pre">&quot;entity</span> <span class="pre">source&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;relationship</span> <span class="pre">source&quot;</span></code>).</p></li>
-<li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – File path to log on failure.</p></li>
+<li><p><strong>kind</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Source kind for error messages (<code class="docutils literal notranslate"><span class="pre">&quot;entity</span> <span class="pre">source&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;relationship</span> <span class="pre">source&quot;</span></code>).</p></li>
+<li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – File path string shown in error messages.</p></li>
 </ul>
 </dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="nmetl.cli.common.eager_validate_uri">
+<span class="sig-prename descclassname"><span class="pre">nmetl.cli.common.</span></span><span class="sig-name descname"><span class="pre">eager_validate_uri</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/nmetl/cli/common.html#eager_validate_uri"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nmetl.cli.common.eager_validate_uri" title="Link to this definition"></a></dt>
+<dd><p>Validate a CLI-supplied URI at parse time to block SSRF early.</p>
+<p>Bare filesystem paths (no scheme, or a single-letter scheme like <code class="docutils literal notranslate"><span class="pre">C:</span></code>
+on Windows) are allowed through without scheme validation since they
+cannot trigger network requests.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The path or URI string extracted from a CLI argument.</p>
+</dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#SystemExit" title="(in Python v3.15)"><strong>SystemExit</strong></a> – On validation or data-loading failure.</p>
+<dd class="field-even"><p><a class="reference internal" href="pycypher.html#pycypher.exceptions.SecurityError" title="pycypher.exceptions.SecurityError"><strong>SecurityError</strong></a> – If the URI has a dangerous scheme or targets a
+    private/internal network.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="nmetl.cli.common.parse_entity_arg">
+<span class="sig-prename descclassname"><span class="pre">nmetl.cli.common.</span></span><span class="sig-name descname"><span class="pre">parse_entity_arg</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spec</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/nmetl/cli/common.html#parse_entity_arg"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nmetl.cli.common.parse_entity_arg" title="Link to this definition"></a></dt>
+<dd><p>Parse an <code class="docutils literal notranslate"><span class="pre">--entity</span></code> spec of the form <code class="docutils literal notranslate"><span class="pre">Label=path[[:id_col]]</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(label, path, id_col) where <em>id_col</em> is <code class="docutils literal notranslate"><span class="pre">None</span></code> when not specified.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the spec is malformed.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)">tuple</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a> | None]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="nmetl.cli.common.parse_rel_arg">
+<span class="sig-prename descclassname"><span class="pre">nmetl.cli.common.</span></span><span class="sig-name descname"><span class="pre">parse_rel_arg</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spec</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/nmetl/cli/common.html#parse_rel_arg"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nmetl.cli.common.parse_rel_arg" title="Link to this definition"></a></dt>
+<dd><p>Parse a <code class="docutils literal notranslate"><span class="pre">--rel</span></code> spec of the form <code class="docutils literal notranslate"><span class="pre">REL=path:source_col:target_col</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(rel_type, path, source_col, target_col)</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the spec is malformed.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)">tuple</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -4179,15 +4233,37 @@ silently sets <code class="docutils literal notranslate"><span class="pre">self.
 
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="nmetl.cli.common.PIPELINE_BUILTIN_LABELS">
+<span class="sig-prename descclassname"><span class="pre">nmetl.cli.common.</span></span><span class="sig-name descname"><span class="pre">PIPELINE_BUILTIN_LABELS</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#type" title="(in Python v3.15)"><span class="pre">type</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#BaseException" title="(in Python v3.15)"><span class="pre">BaseException</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[(&lt;class</span> <span class="pre">'SyntaxError'&gt;,</span> <span class="pre">'invalid</span> <span class="pre">Cypher</span> <span class="pre">syntax'),</span> <span class="pre">(&lt;class</span> <span class="pre">'ValueError'&gt;,</span> <span class="pre">'validation</span> <span class="pre">error'),</span> <span class="pre">(&lt;class</span> <span class="pre">'KeyError'&gt;,</span> <span class="pre">'reference</span> <span class="pre">error'),</span> <span class="pre">(&lt;class</span> <span class="pre">'RecursionError'&gt;,</span> <span class="pre">'system</span> <span class="pre">error'),</span> <span class="pre">(&lt;class</span> <span class="pre">'RuntimeError'&gt;,</span> <span class="pre">'execution</span> <span class="pre">error'),</span> <span class="pre">(&lt;class</span> <span class="pre">'TypeError'&gt;,</span> <span class="pre">'type</span> <span class="pre">error'),</span> <span class="pre">(&lt;class</span> <span class="pre">'AttributeError'&gt;,</span> <span class="pre">'system</span> <span class="pre">error'),</span> <span class="pre">(&lt;class</span> <span class="pre">'ImportError'&gt;,</span> <span class="pre">'system</span> <span class="pre">error'),</span> <span class="pre">(&lt;class</span> <span class="pre">'MemoryError'&gt;,</span> <span class="pre">'system</span> <span class="pre">error'),</span> <span class="pre">(&lt;class</span> <span class="pre">'OSError'&gt;,</span> <span class="pre">'file</span> <span class="pre">system</span> <span class="pre">error')]</span></em><a class="headerlink" href="#nmetl.cli.common.PIPELINE_BUILTIN_LABELS" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">match_error_label</span></code> returns the first entry whose
+type matches, and <code class="docutils literal notranslate"><span class="pre">RecursionError</span></code> subclasses <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. It used to
+sit five entries below <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> here, where it could never match and
+a recursion failure was labelled “execution error” instead.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Order is load-bearing</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="nmetl.cli.common.match_error_label">
-<span class="sig-prename descclassname"><span class="pre">nmetl.cli.common.</span></span><span class="sig-name descname"><span class="pre">match_error_label</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">exc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">builtin_labels</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/nmetl/cli/common.html#match_error_label"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nmetl.cli.common.match_error_label" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">nmetl.cli.common.</span></span><span class="sig-name descname"><span class="pre">match_error_label</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">exc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">builtin_labels</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'system</span> <span class="pre">error'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/nmetl/cli/common.html#match_error_label"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nmetl.cli.common.match_error_label" title="Link to this definition"></a></dt>
 <dd><p>Find a user-friendly error label for an exception.</p>
+<p>PyCypher’s own exceptions are matched first because they subclass
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>/<code class="docutils literal notranslate"><span class="pre">TypeError</span></code>, so a built-in entry would otherwise shadow
+their specific label.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>exc</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#BaseException" title="(in Python v3.15)"><em>BaseException</em></a>) – The exception to classify.</p></li>
 <li><p><strong>builtin_labels</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#type" title="(in Python v3.15)"><em>type</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#BaseException" title="(in Python v3.15)"><em>BaseException</em></a><em>]</em><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em><em>]</em>) – Fallback labels for built-in exception types.</p></li>
+<li><p><strong>default</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Label to return when nothing matches. Callers need
+different ones – the pipeline commands want “system error”,
+ad-hoc queries want “query execution failed” – and hard-coding
+one was the only difference between this and the copy of it that
+used to live in <code class="docutils literal notranslate"><span class="pre">nmetl_cli</span></code>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>

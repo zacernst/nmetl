@@ -454,8 +454,12 @@
 <li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.format_validation_errors"><code class="docutils literal notranslate"><span class="pre">format_validation_errors()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.translate_duckdb_error"><code class="docutils literal notranslate"><span class="pre">translate_duckdb_error()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.load_data_source"><code class="docutils literal notranslate"><span class="pre">load_data_source()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.eager_validate_uri"><code class="docutils literal notranslate"><span class="pre">eager_validate_uri()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.parse_entity_arg"><code class="docutils literal notranslate"><span class="pre">parse_entity_arg()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.parse_rel_arg"><code class="docutils literal notranslate"><span class="pre">parse_rel_arg()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.load_config"><code class="docutils literal notranslate"><span class="pre">load_config()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.ErrorPolicyTracker"><code class="docutils literal notranslate"><span class="pre">ErrorPolicyTracker</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.PIPELINE_BUILTIN_LABELS"><code class="docutils literal notranslate"><span class="pre">PIPELINE_BUILTIN_LABELS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.match_error_label"><code class="docutils literal notranslate"><span class="pre">match_error_label()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.get_pipeline_error_label"><code class="docutils literal notranslate"><span class="pre">get_pipeline_error_label()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/nmetl.html#nmetl.cli.common.get_adhoc_error_label"><code class="docutils literal notranslate"><span class="pre">get_adhoc_error_label()</span></code></a></li>
@@ -2527,6 +2531,8 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/pycypher.html#pycypher.graph_index.GraphIndexManager.eager_build_vectorized_stores">eager_build_vectorized_stores() (pycypher.graph_index.GraphIndexManager method)</a>
 </li>
+      <li><a href="api/nmetl.html#nmetl.cli.common.eager_validate_uri">eager_validate_uri() (in module nmetl.cli.common)</a>
+</li>
       <li><a href="api/nmetl.html#nmetl.data_preview.QueryResult.elapsed_ms">elapsed_ms (nmetl.data_preview.QueryResult attribute)</a>
 
       <ul>
@@ -2701,6 +2707,8 @@
 </li>
       <li><a href="api/pycypher.html#pycypher.collection_evaluator.CollectionExpressionEvaluator.eval_slicing">eval_slicing() (pycypher.collection_evaluator.CollectionExpressionEvaluator method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/pycypher.html#pycypher.ast_models.Literal.evaluate">evaluate() (pycypher.ast_models.Literal method)</a>
 
       <ul>
@@ -2709,8 +2717,6 @@
         <li><a href="api/pycypher.html#pycypher.evaluator_protocol.ExpressionEvaluatorProtocol.evaluate">(pycypher.evaluator_protocol.ExpressionEvaluatorProtocol method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/pycypher.html#pycypher.aggregation_evaluator.AggregationExpressionEvaluator.evaluate_aggregation">evaluate_aggregation() (pycypher.aggregation_evaluator.AggregationExpressionEvaluator method)</a>
 
       <ul>
@@ -4608,11 +4614,15 @@
 </li>
       <li><a href="api/pycypher.html#pycypher.grammar_parser.GrammarParser.parse">parse() (pycypher.grammar_parser.GrammarParser method)</a>
 </li>
+      <li><a href="api/nmetl.html#nmetl.cli.common.parse_entity_arg">parse_entity_arg() (in module nmetl.cli.common)</a>
+</li>
       <li><a href="api/pycypher.html#pycypher.grammar_parser.GrammarParser.parse_file">parse_file() (pycypher.grammar_parser.GrammarParser method)</a>
 </li>
       <li><a href="api/pycypher.html#pycypher.grammar_parser.GrammarParser.parse_file_to_ast">parse_file_to_ast() (pycypher.grammar_parser.GrammarParser method)</a>
 </li>
       <li><a href="api/nmetl.html#nmetl.cli.query.parse_impl">parse_impl() (in module nmetl.cli.query)</a>
+</li>
+      <li><a href="api/nmetl.html#nmetl.cli.common.parse_rel_arg">parse_rel_arg() (in module nmetl.cli.common)</a>
 </li>
       <li><a href="api/shared.html#shared.metrics.MetricsSnapshot.parse_time_max_ms">parse_time_max_ms (shared.metrics.MetricsSnapshot attribute)</a>
 </li>
@@ -4693,6 +4703,8 @@
       <li><a href="api/pycypher.html#pycypher.grammar_transformers.PatternTransformer">PatternTransformer (class in pycypher.grammar_transformers)</a>
 </li>
       <li><a href="api/pycypher.html#pycypher.pipeline.Pipeline">Pipeline (class in pycypher.pipeline)</a>
+</li>
+      <li><a href="api/nmetl.html#nmetl.cli.common.PIPELINE_BUILTIN_LABELS">PIPELINE_BUILTIN_LABELS (in module nmetl.cli.common)</a>
 </li>
       <li><a href="api/nmetl.html#nmetl.pipeline_builder.PipelineBuilder">PipelineBuilder (class in nmetl.pipeline_builder)</a>
 </li>
@@ -4844,12 +4856,12 @@
 </li>
       <li><a href="api/pycypher.html#pycypher.ast_models.PropertyLookup">PropertyLookup (class in pycypher.ast_models)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/pycypher.html#pycypher.graph_index.PropertyValueIndex">PropertyValueIndex (class in pycypher.graph_index)</a>
 </li>
       <li><a href="api/pycypher.html#pycypher.lazy_eval.push_filters_down">push_filters_down() (in module pycypher.lazy_eval)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/nmetl.html#nmetl.data_preview.PreviewCache.put">put() (nmetl.data_preview.PreviewCache method)</a>
 
       <ul>
