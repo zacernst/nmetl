@@ -296,10 +296,26 @@ audit:
 # Static Application Security Testing (SAST) — scan source code for
 # injection risks, hardcoded secrets, and other security anti-patterns.
 # Configuration in pyproject.toml [tool.bandit].
+# Mirrors the two bandit steps in the Security Audit job (ci.yml): high and
+# above blocks, medium is advisory. Running only the medium scan -- as this
+# target used to -- exits non-zero on a clean tree, because the 24 medium
+# findings CI deliberately does not block on are enough to make bandit exit 1.
+# That reported failure for a tree CI passes, which teaches the habit of
+# ignoring the target.
+#
+# Read the summary bandit prints carefully: it gives both "by severity" and
+# "by confidence", and only the first decides the gate. Severity-high is
+# currently 0; the "High: 4" that appears lower down is four high-*confidence*
+# findings of lower severity.
+BANDIT_TARGETS = packages/pycypher/src/ packages/nmetl/src/ packages/shared/src/
+
 sast:
-	@echo "Running SAST scan (bandit)..."
-	uv run bandit -r packages/pycypher/src/ packages/nmetl/src/ packages/shared/src/ \
-		-c pyproject.toml --severity-level medium -f txt
+	@echo "Running SAST scan (bandit) — high and above, blocking..."
+	uv run bandit -r $(BANDIT_TARGETS) -c pyproject.toml --severity-level high -f txt
+	@echo
+	@echo "Running SAST scan (bandit) — medium, advisory..."
+	@uv run bandit -r $(BANDIT_TARGETS) -c pyproject.toml --severity-level medium -f txt \
+		|| echo "Medium findings above are advisory; CI does not block on them."
 
 # Combined security scan: dependencies + code
 security: audit sast
