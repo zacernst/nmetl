@@ -10,12 +10,7 @@ Everything here is MIT licensed.
 
 ## Install
 
-```bash
-pip install nmetl          # pulls in pycypher and shared
-pip install pycypher       # the engine alone
-```
-
-Or work from the repository:
+Install from a clone of this repository:
 
 ```bash
 git clone https://github.com/zacernst/nmetl.git
@@ -25,6 +20,11 @@ make test-fast
 ```
 
 Python 3.14 is required.
+
+> **Not on PyPI yet.** There is no published release, so `pip install nmetl`
+> does not work — and `pip install pycypher` installs an unrelated project of
+> the same name (Python bindings for libcypher-parser). Use the clone above.
+> Progress on a release path is tracked separately.
 
 ## Query a DataFrame in 60 seconds
 
