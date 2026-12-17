@@ -11,6 +11,16 @@ changes may occur in any 0.0.x release.
 
 ### Changed
 
+- Importing `pycypher` no longer imports pandas. `constants`,
+  `execution_scope`, `ingestion.context_builder` and `ingestion.data_sources`
+  now guard their pandas imports with `TYPE_CHECKING` or import inside the
+  function that needs them, and `pycypher.__getattr__` defers `Star`,
+  `ResultCache`, `get_cache_stats`, `Pipeline`, `PipelineContext`,
+  `PipelineResult`, `Stage`, `SemanticValidator` and `validate_query` to their
+  defining modules. Every one of those names still resolves identically; the
+  only change is *when* the pandas-bound subtree is imported. A caller that
+  needs only `ContextBuilder`/`Context` no longer pays for pandas
+  transitively. Held in place by `tests/test_pandas_free_import.py`.
 - Repository split (2026-09-07): this repository now contains only the open-source engine (`pycypher`, `nmetl`, `shared`). The FastOpenData pipeline, API, site, and client moved to a private repository and consume these packages as dependencies.
 
 ### Removed

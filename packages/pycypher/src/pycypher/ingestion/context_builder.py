@@ -19,9 +19,8 @@ Usage example::
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
 import pyarrow as pa
 from shared.logger import LOGGER
 
@@ -30,7 +29,13 @@ from pycypher.ingestion.arrow_utils import (
     normalize_entity_table,
     normalize_relationship_table,
 )
-from pycypher.ingestion.data_sources import data_source_from_uri
+from pycypher.ingestion.data_sources import (
+    _is_pandas_dataframe,
+    data_source_from_uri,
+)
+
+if TYPE_CHECKING:
+    import pandas as pd
 from pycypher.relational_models import (
     RELATIONSHIP_SOURCE_COLUMN,
     RELATIONSHIP_TARGET_COLUMN,
@@ -204,7 +209,7 @@ class ContextBuilder:
         """
         builder = cls()
         for label, df in entity_frames.items():
-            if not isinstance(df, pd.DataFrame):
+            if not _is_pandas_dataframe(df):
                 msg = (
                     f"Expected a pandas DataFrame for label '{label}', "
                     f"got {type(df).__name__}"
