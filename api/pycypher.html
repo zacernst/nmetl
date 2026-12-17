@@ -20002,7 +20002,7 @@ files, CSV files, and other tabular sources.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>entity_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The entity label (e.g. <code class="docutils literal notranslate"><span class="pre">&quot;Person&quot;</span></code>).</p></li>
-<li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><em>DataFrame</em></a><em> | </em><em>Table</em>) – Data source — a file path, pandas DataFrame, or Arrow table.</p></li>
+<li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>pd.DataFrame</em><em> | </em><em>pa.Table</em>) – Data source — a file path, pandas DataFrame, or Arrow table.</p></li>
 <li><p><strong>id_col</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column to use as <code class="docutils literal notranslate"><span class="pre">__ID__</span></code>.  Defaults to auto-generated
 sequential integers.</p></li>
 <li><p><strong>query</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Optional SQL query applied after loading (file paths only).</p></li>
@@ -20022,7 +20022,7 @@ read rather than failing.</p></li>
 <dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">self</span></code> for chaining.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#pycypher.ingestion.context_builder.ContextBuilder" title="pycypher.ingestion.context_builder.ContextBuilder"><em>ContextBuilder</em></a></p>
+<dd class="field-odd"><p><a class="reference internal" href="#pycypher.ingestion.context_builder.ContextBuilder" title="pycypher.ingestion.context_builder.ContextBuilder">ContextBuilder</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -20035,7 +20035,7 @@ read rather than failing.</p></li>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>relationship_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The relationship label (e.g. <code class="docutils literal notranslate"><span class="pre">&quot;KNOWS&quot;</span></code>).</p></li>
-<li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><em>DataFrame</em></a><em> | </em><em>Table</em>) – Data source — a file path, pandas DataFrame, or Arrow table.</p></li>
+<li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>pd.DataFrame</em><em> | </em><em>pa.Table</em>) – Data source — a file path, pandas DataFrame, or Arrow table.</p></li>
 <li><p><strong>source_col</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Column that holds the source node ID.</p></li>
 <li><p><strong>target_col</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Column that holds the target node ID.</p></li>
 <li><p><strong>id_col</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column to use as <code class="docutils literal notranslate"><span class="pre">__ID__</span></code>.  Defaults to auto-generated
@@ -20053,7 +20053,7 @@ string, applied as a <code class="docutils literal notranslate"><span class="pre
 <dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">self</span></code> for chaining.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#pycypher.ingestion.context_builder.ContextBuilder" title="pycypher.ingestion.context_builder.ContextBuilder"><em>ContextBuilder</em></a></p>
+<dd class="field-odd"><p><a class="reference internal" href="#pycypher.ingestion.context_builder.ContextBuilder" title="pycypher.ingestion.context_builder.ContextBuilder">ContextBuilder</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -20081,7 +20081,7 @@ builder chain:</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>entity_frames</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><em>DataFrame</em></a><em>]</em>) – Mapping of label to DataFrame (entity or relationship).</p></li>
+<li><p><strong>entity_frames</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>pd.DataFrame</em><em>]</em>) – Mapping of label to DataFrame (entity or relationship).</p></li>
 <li><p><strong>id_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column to use as the <code class="docutils literal notranslate"><span class="pre">__ID__</span></code> identity key.  Defaults
 to the standard <code class="docutils literal notranslate"><span class="pre">ID_COLUMN</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;__ID__&quot;</span></code>).  Pass the name of
 an existing column to use it as the identifier.</p></li>
@@ -20095,7 +20095,7 @@ an existing column to use it as the identifier.</p></li>
     <a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><code class="xref py py-class docutils literal notranslate"><span class="pre">pandas.DataFrame</span></code></a>.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="#pycypher.relational_models.Context" title="pycypher.relational_models.Context"><em>Context</em></a></p>
+<dd class="field-even"><p><a class="reference internal" href="#pycypher.relational_models.Context" title="pycypher.relational_models.Context">Context</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -20758,7 +20758,7 @@ DuckDB’s type mapping, ensuring consistent Arrow schema handling.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>df</strong> (<a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><em>DataFrame</em></a>) – The source DataFrame.</p></li>
+<li><p><strong>df</strong> (<em>pd.DataFrame</em>) – The source DataFrame.</p></li>
 <li><p><strong>schema_hints</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>) – Optional mapping of column name → DuckDB type
 string, applied as explicit <code class="docutils literal notranslate"><span class="pre">CAST</span></code> expressions.</p></li>
 </ul>
@@ -20774,7 +20774,7 @@ string, applied as explicit <code class="docutils literal notranslate"><span cla
 
 <dl class="py property">
 <dt class="sig sig-object py" id="pycypher.ingestion.data_sources.DataFrameDataSource.dataframe">
-<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">dataframe</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><span class="pre">DataFrame</span></a></em><a class="headerlink" href="#pycypher.ingestion.data_sources.DataFrameDataSource.dataframe" title="Link to this definition"></a></dt>
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">dataframe</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">pd.DataFrame</span></em><a class="headerlink" href="#pycypher.ingestion.data_sources.DataFrameDataSource.dataframe" title="Link to this definition"></a></dt>
 <dd><p>The wrapped pandas DataFrame.</p>
 </dd></dl>
 
@@ -20873,7 +20873,7 @@ performed.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>uri</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><em>DataFrame</em></a><em> | </em><em>Table</em>) – Source identifier.  Accepts a URI string, a <code class="docutils literal notranslate"><span class="pre">pd.DataFrame</span></code>,
+<li><p><strong>uri</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>pd.DataFrame</em><em> | </em><em>pa.Table</em>) – Source identifier.  Accepts a URI string, a <code class="docutils literal notranslate"><span class="pre">pd.DataFrame</span></code>,
 or a <code class="docutils literal notranslate"><span class="pre">pa.Table</span></code>.</p></li>
 <li><p><strong>query</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Optional SQL override for file-based sources.  Required for
 SQL-scheme (database) sources.</p></li>
@@ -20894,7 +20894,7 @@ pre-query step to apply casts to).</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="#pycypher.ingestion.data_sources.DataSource" title="pycypher.ingestion.data_sources.DataSource"><em>DataSource</em></a></p>
+<dd class="field-even"><p><a class="reference internal" href="#pycypher.ingestion.data_sources.DataSource" title="pycypher.ingestion.data_sources.DataSource">DataSource</a></p>
 </dd>
 </dl>
 <p class="rubric">Examples</p>
