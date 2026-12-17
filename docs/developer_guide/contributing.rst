@@ -157,7 +157,19 @@ Pull Request Process
 
    .. code-block:: bash
 
-      make check   # runs: lock-check → format → lint → typecheck → test-fast
+      make check   # lock-check → format → lint → lint-ratchet → typecheck
+                   # → typecheck-ratchet → import-cycles-ratchet → test-fast
+
+   ``make check`` runs ``format``, which **rewrites files in place** — run it
+   before staging, and ``git diff`` afterwards.
+
+   Two of those steps are ratchets rather than pass/fail gates.  ``ruff check``
+   reports roughly a thousand violations and ``ty`` roughly 170 diagnostics;
+   both counts are recorded per rule in ``scripts/ruff_baseline.txt`` and
+   ``scripts/ty_baseline.txt``, and **may fall but never rise**.  If you reduce
+   a count, lock the improvement in with ``make lint-baseline`` or
+   ``make typecheck-baseline``.  If a count has to go up, re-record it and say
+   in the pull request why.
 
 4. **Push and open a PR** against ``main``
 

@@ -113,9 +113,8 @@ jobs:
         run: uv run ruff format --check .
         continue-on-error: true
 
-      - name: Lint (ruff, advisory — ~1.4k remaining violations)
-        run: uv run ruff check .
-        continue-on-error: true
+      - name: Lint (ruff, ratcheted — counts may fall, never rise)
+        run: uv run python scripts/check_lint_ratchet.py --ratchet
 
       - name: Lint changed files only (blocking — enforces quality on new code)
         if: github.event_name == 'pull_request'
@@ -131,8 +130,8 @@ jobs:
             echo "$changed_files" | xargs uv run ruff format --check
           fi
 
-      - name: Type check — source (ty, blocking)
-        run: uv run ty check packages/pycypher/ packages/nmetl/ packages/shared/ || true
+      - name: Type check — source (ty, ratcheted — blocking)
+        run: uv run python scripts/check_type_ratchet.py --ratchet
 
       - name: Type check — tests (ty, advisory)
         run: uv run ty check tests/ || true
