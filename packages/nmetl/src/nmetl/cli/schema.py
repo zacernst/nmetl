@@ -133,10 +133,10 @@ def schema_impl(
 ) -> None:
     """Inspect the graph schema from data sources."""
     from pycypher.ingestion.context_builder import ContextBuilder
-    from nmetl.nmetl_cli import (
-        _load_data_source,
-        _parse_entity_arg,
-        _parse_rel_arg,
+    from nmetl.cli.common import (
+        load_data_source as _load_data_source,
+        parse_entity_arg as _parse_entity_arg,
+        parse_rel_arg as _parse_rel_arg,
     )
     from pycypher.relational_models import ID_COLUMN
 

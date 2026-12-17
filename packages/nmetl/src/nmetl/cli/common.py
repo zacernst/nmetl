@@ -121,6 +121,30 @@ def translate_duckdb_error(exc: BaseException, kind: str, path: str) -> str:
     )
 
 
+# The implementation below came from ``nmetl_cli._load_data_source``, which is
+# the one every command actually called. The version that used to sit here was
+# never imported, and had drifted: it collapsed everything except
+# ValidationError and DuckDBIOException into "unexpected <ExcName> loading
+# ...", losing the per-error guidance (which columns an entity or relationship
+# source needs, what to check in a malformed CSV) and swallowing exceptions
+# this one deliberately re-raises.
+
+ADHOC_QUERY_ERRORS: tuple[type[BaseException], ...] = (
+    CypherSyntaxError,
+    SyntaxError,
+    ValueError,
+    TypeError,
+    KeyError,
+    RuntimeError,
+    LarkError,
+    UnexpectedInput,
+    ParseError,
+    AttributeError,
+    ImportError,
+    MemoryError,
+)
+
+
 def load_data_source(
     action: Any,
     kind: str,
@@ -133,33 +157,211 @@ def load_data_source(
 
     Args:
         action: A zero-argument callable that performs the data load.
-        kind: Source kind (``"entity source"`` or ``"relationship source"``).
-        path: File path to log on failure.
-
-    Raises:
-        SystemExit: On validation or data-loading failure.
+        kind: Source kind for error messages (``"entity source"`` or
+            ``"relationship source"``).
+        path: File path string shown in error messages.
 
     """
     from pycypher.ingestion.security import mask_uri_credentials
 
     safe_path = mask_uri_credentials(path)
+    desc = f"{kind} {safe_path!r}"
     try:
         action()
-    except ValidationError as exc:
-        cli_error(format_validation_errors(exc), exit_code=2)
-    except Exception as exc:  # noqa: BLE001 — CLI top-level: format any error for user display
-        if DuckDBIOException is not None and isinstance(
-            exc, DuckDBIOException
-        ):
-            cli_error(
-                translate_duckdb_error(exc, kind, safe_path), exit_code=1
-            )
-        # Generic fallback for unexpected errors
-        exc_name = type(exc).__name__
-        cli_error(
-            f"unexpected {exc_name} loading {kind} {safe_path!r}: {exc}",
-            exit_code=1,
+    except FileNotFoundError:
+        cli_error(f"{kind} file not found: {safe_path!r}")
+    except PermissionError:
+        cli_error(f"permission denied accessing {kind}: {safe_path!r}")
+    except KeyError as exc:
+        hint = (
+            "  Entity sources require an '__ID__' column.\n"
+            "  Relationship sources require '__ID__', '__SOURCE__', "
+            "and '__TARGET__' columns.\n"
+            "  Specify the ID column with: Label=file.csv:my_id_col"
+            if "relationship" not in kind
+            else "  Relationship format: REL=file.csv:source_col:target_col"
         )
+        cli_error(
+            f"missing required column in {desc}: {exc}\n{hint}",
+        )
+    except ValueError as exc:
+        cli_error(
+            f"invalid data format in {desc}: {exc}\n"
+            "  Check that the file is valid CSV/Parquet and column "
+            "types match expected values.",
+        )
+    except OSError as exc:
+        cli_error(f"could not read {desc}: {exc}")
+    except (RuntimeError, ImportError, TypeError, MemoryError) as exc:
+        cli_error(translate_duckdb_error(exc, kind, safe_path))
+    except Exception as exc:  # noqa: BLE001 — DuckDB type-dispatch; unknown exceptions re-raised
+        if DuckDBIOException and isinstance(exc, DuckDBIOException):
+            cli_error(translate_duckdb_error(exc, kind, safe_path))
+        if "No files found that match the pattern" in str(exc):
+            cli_error(f"{kind} file not found: {safe_path!r}")
+        # Re-raise unexpected exceptions for debugging
+        raise
+
+
+def eager_validate_uri(path: str) -> None:
+    """Validate a CLI-supplied URI at parse time to block SSRF early.
+
+    Bare filesystem paths (no scheme, or a single-letter scheme like ``C:``
+    on Windows) are allowed through without scheme validation since they
+    cannot trigger network requests.
+
+    Args:
+        path: The path or URI string extracted from a CLI argument.
+
+    Raises:
+        SecurityError: If the URI has a dangerous scheme or targets a
+            private/internal network.
+
+    """
+    from urllib.parse import urlparse
+
+    from pycypher.ingestion.security import validate_uri_scheme
+
+    parsed = urlparse(path)
+    # Skip scheme validation for bare filesystem paths:
+    # - Empty scheme (relative or absolute POSIX paths)
+    # - Single-letter scheme (Windows drive letters like C:/)
+    if parsed.scheme and len(parsed.scheme) > 1:
+        validate_uri_scheme(path)
+
+
+def parse_entity_arg(spec: str) -> tuple[str, str, str | None]:
+    """Parse an ``--entity`` spec of the form ``Label=path[[:id_col]]``.
+
+    Returns:
+        (label, path, id_col) where *id_col* is ``None`` when not specified.
+
+    Raises:
+        ValueError: If the spec is malformed.
+
+    """
+    if "=" not in spec:
+        msg = (
+            f"Expected 'Label=path[:id_col]', got {spec!r}.  "
+            "Separate the entity label from the file path with '='."
+        )
+        raise ValueError(
+            msg,
+        )
+    label_raw, rest = spec.split("=", 1)
+    label = label_raw.strip()
+    if not label:
+        msg = (
+            f"label must not be empty in spec {spec!r}.  "
+            "Use 'Label=path/to/file.csv'."
+        )
+        raise ValueError(
+            msg,
+        )
+
+    # The rest may be  "path/to/file.csv"  or  "path/to/file.csv:id_col".
+    # URIs with schemes (http://, s3://) are treated as whole paths —
+    # the "://" disambiguates them from "path:id_col" syntax.
+    rest = rest.strip()
+
+    # Detect URI schemes: if rest matches "scheme://..." with a multi-char
+    # scheme, treat the entire rest as a path (no id_col extraction).
+    _has_uri_scheme = "://" in rest and rest.index("://") > 1
+
+    if _has_uri_scheme:
+        # URI — do not split on colons; the entire string is the path.
+        path = rest
+        id_col: str | None = None
+    elif (last_colon := rest.rfind(":")) == -1:
+        path = rest
+        id_col = None
+    else:
+        candidate_path = rest[:last_colon].strip()
+        candidate_id = rest[last_colon + 1 :].strip()
+        # Heuristic: if the candidate_path is empty, treat the whole thing as path
+        if not candidate_path:
+            path = rest
+            id_col = None
+        else:
+            path = candidate_path
+            id_col = candidate_id or None
+
+    path = path.strip()
+    if not path:
+        msg = (
+            f"path must not be empty in spec {spec!r}.  "
+            "Use 'Label=path/to/file.csv'."
+        )
+        raise ValueError(
+            msg,
+        )
+
+    # Eagerly validate the URI scheme to block SSRF attempts (e.g.
+    # http://169.254.169.254/) *before* any network request is made.
+    # Skip validation for bare filesystem paths (no scheme, or
+    # single-letter scheme which is a Windows drive letter like C:/).
+    eager_validate_uri(path)
+
+    return label, path, id_col
+
+
+def parse_rel_arg(spec: str) -> tuple[str, str, str, str]:
+    """Parse a ``--rel`` spec of the form ``REL=path:source_col:target_col``.
+
+    Returns:
+        (rel_type, path, source_col, target_col)
+
+    Raises:
+        ValueError: If the spec is malformed.
+
+    """
+    if "=" not in spec:
+        msg = (
+            f"Expected 'REL=path:source_col:target_col', got {spec!r}.  "
+            "Separate the relationship type from the file path with '='."
+        )
+        raise ValueError(
+            msg,
+        )
+    rel_raw, rest = spec.split("=", 1)
+    rel_type = rel_raw.strip()
+    if not rel_type:
+        msg = (
+            f"rel_type must not be empty in spec {spec!r}.  "
+            "Use 'REL=path/to/file.csv:src_col:tgt_col'."
+        )
+        raise ValueError(
+            msg,
+        )
+
+    # Split on the last two colons to get path, source_col, target_col.
+    # We need exactly 2 colons after the path portion.
+    rest = rest.strip()
+    parts = rest.rsplit(":", 2)
+    if len(parts) < 3:
+        msg = (
+            f"source_col and target_col are required in spec {spec!r}.  "
+            "Use 'REL=path/to/file.csv:source_col:target_col'."
+        )
+        raise ValueError(
+            msg,
+        )
+    path, src_col, tgt_col = (
+        parts[0].strip(),
+        parts[1].strip(),
+        parts[2].strip(),
+    )
+    if not src_col or not tgt_col:
+        msg = f"source_col and target_col must not be empty in spec {spec!r}."
+        raise ValueError(
+            msg,
+        )
+
+    # Eagerly validate the URI scheme to block SSRF attempts *before*
+    # any network request is made.
+    eager_validate_uri(path)
+
+    return rel_type, path, src_col, tgt_col
 
 
 def load_config(config: Path, *, verbose: bool = False) -> Any:
@@ -261,30 +463,44 @@ PYCYPHER_ERROR_LABELS: list[tuple[type[BaseException], str]] = [
 ]
 
 # Built-in exception fallback labels for pipeline query execution.
+#: Order is load-bearing: ``match_error_label`` returns the first entry whose
+#: type matches, and ``RecursionError`` subclasses ``RuntimeError``. It used to
+#: sit five entries below ``RuntimeError`` here, where it could never match and
+#: a recursion failure was labelled "execution error" instead.
 PIPELINE_BUILTIN_LABELS: list[tuple[type[BaseException], str]] = [
     (SyntaxError, "invalid Cypher syntax"),
     (ValueError, "validation error"),
     (KeyError, "reference error"),
+    (RecursionError, "system error"),
     (RuntimeError, "execution error"),
     (TypeError, "type error"),
     (AttributeError, "system error"),
     (ImportError, "system error"),
     (MemoryError, "system error"),
-    (RecursionError, "system error"),
     (OSError, "file system error"),
 ]
 
 # Built-in exception fallback labels for ad-hoc query execution.
+#
+# These are the labels ``nmetl query`` actually prints. Until this module
+# became their single home there were two tables, and nine of the ten entries
+# disagreed -- the copy here was the one nothing imported, so none of its
+# wording had ever reached a user. The shipped wording is therefore what
+# survives; the two entries only the unused copy had (OSError, RecursionError)
+# are kept, because without them those exceptions fall through to the
+# "query execution failed" default.
+#
+# Order is load-bearing, as for PIPELINE_BUILTIN_LABELS above.
 ADHOC_BUILTIN_LABELS: list[tuple[type[BaseException], str]] = [
     (SyntaxError, "invalid Cypher syntax"),
-    (ValueError, "invalid query"),
-    (KeyError, "variable not found"),
-    (RuntimeError, "query failed"),
-    (TypeError, "type error"),
-    (AttributeError, "system error"),
-    (ImportError, "system error"),
-    (MemoryError, "out of memory"),
+    (ValueError, "semantic error in query"),
+    (TypeError, "type error in query execution"),
+    (KeyError, "undefined variable or property"),
     (RecursionError, "query too complex"),
+    (RuntimeError, "query execution failed"),
+    (AttributeError, "query execution failed"),
+    (ImportError, "query execution failed"),
+    (MemoryError, "query execution failed"),
     (OSError, "data source error"),
 ]
 
@@ -292,29 +508,32 @@ ADHOC_BUILTIN_LABELS: list[tuple[type[BaseException], str]] = [
 def match_error_label(
     exc: BaseException,
     builtin_labels: list[tuple[type[BaseException], str]],
+    *,
+    default: str = "system error",
 ) -> str:
     """Find a user-friendly error label for an exception.
+
+    PyCypher's own exceptions are matched first because they subclass
+    ``ValueError``/``TypeError``, so a built-in entry would otherwise shadow
+    their specific label.
 
     Args:
         exc: The exception to classify.
         builtin_labels: Fallback labels for built-in exception types.
+        default: Label to return when nothing matches. Callers need
+            different ones -- the pipeline commands want "system error",
+            ad-hoc queries want "query execution failed" -- and hard-coding
+            one was the only difference between this and the copy of it that
+            used to live in ``nmetl_cli``.
 
     Returns:
         A short error category string.
 
     """
-    # Try PyCypher-specific errors first
-    for exc_type, label in PYCYPHER_ERROR_LABELS:
+    for exc_type, label in (*PYCYPHER_ERROR_LABELS, *builtin_labels):
         if isinstance(exc, exc_type):
             return label
-
-    # Fall back to context-specific built-in labels
-    for exc_type, label in builtin_labels:
-        if isinstance(exc, exc_type):
-            return label
-
-    # Last resort
-    return "system error"
+    return default
 
 
 def get_pipeline_error_label(exc: BaseException) -> str:
@@ -324,4 +543,6 @@ def get_pipeline_error_label(exc: BaseException) -> str:
 
 def get_adhoc_error_label(exc: BaseException) -> str:
     """Get error label for ad-hoc query execution."""
-    return match_error_label(exc, ADHOC_BUILTIN_LABELS)
+    return match_error_label(
+        exc, ADHOC_BUILTIN_LABELS, default="query execution failed"
+    )
