@@ -11,6 +11,16 @@ changes may occur in any 0.0.x release.
 
 ### Changed
 
+- The two Architecture Decision Record trees are merged into one.
+  `docs/developer_guide/adr/` (twelve ADRs, numbered 001-012) duplicated four
+  decisions already recorded in `docs/adr/` (eight ADRs, numbered 001-008) and
+  collided with its numbering, and both were wired into the rendered docs. The
+  four duplicates were folded into their canonical counterparts, keeping the
+  "Alternatives Considered" sections the `developer_guide` copies had and the
+  canonical ones lacked; the remaining eight were renumbered ADR-009 to
+  ADR-016 and moved across. `docs/adr/` now holds all sixteen and is the only
+  ADR tree. **Published URLs under `developer_guide/adr/` will not resolve** —
+  inbound links to them break.
 - The `nmetl` console script now points at the modular click group
   (`nmetl.cli.main:cli`) instead of the legacy monolith. **`nmetl
   security-check` and `nmetl show-config` are reachable for the first time** —

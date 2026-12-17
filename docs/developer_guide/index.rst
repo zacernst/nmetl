@@ -9,7 +9,6 @@ Information for developers contributing to PyCypher.
 
    architecture
    relation_plan
-   adr/index
    contributing
    testing
    release
@@ -28,6 +27,8 @@ Overview
 --------
 
 This guide is for developers who want to contribute to PyCypher:
+
+Architecture decisions are recorded in :doc:`../adr/index`.
 
 * :doc:`architecture` — Monorepo layout, package dependencies, the
   Lark-to-Pydantic parsing pipeline, and the BindingFrame execution model.

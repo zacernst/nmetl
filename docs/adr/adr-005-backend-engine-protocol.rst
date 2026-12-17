@@ -40,6 +40,19 @@ Backend selection is controlled via ``PYCYPHER_BACKEND`` environment variable
 (``auto``, ``pandas``, ``duckdb``, ``polars``) or programmatically through
 ``Context(backend=...)``.
 
+Alternatives Considered
+-----------------------
+
+1. **Hard-code pandas throughout** — No migration path for large datasets.
+
+2. **Abstract all 918 pandas API calls** — Discovered during audit; impractical
+   to abstract every call.  The ~15 primitive operations capture the essential
+   semantics.
+
+3. **Use an existing dataframe abstraction library** (e.g., Ibis, Narwhals) —
+   None were mature enough at decision time, and the abstraction surface was
+   small enough to own.
+
 Consequences
 ------------
 

@@ -1,5 +1,5 @@
-ADR-005: Composable Evaluator Pattern
-======================================
+ADR-010: Composable Evaluator Pattern
+=====================================
 
 :Status: Accepted
 :Date: 2025

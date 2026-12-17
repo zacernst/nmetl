@@ -1,5 +1,5 @@
-ADR-008: Monorepo Workspace Structure
-======================================
+ADR-012: Monorepo Workspace Structure
+=====================================
 
 :Status: Accepted
 :Date: 2024

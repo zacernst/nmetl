@@ -129,7 +129,7 @@ make docs           # Sphinx HTML into docs/_build/html
 make help           # every target
 ```
 
-[DEVELOPMENT.md](DEVELOPMENT.md) covers dependency groups, test markers, debugging, Docker, and benchmarks. [CONTRIBUTING.md](CONTRIBUTING.md) has the contribution checklist; architecture decisions are recorded under [docs/adr](docs/adr) and [docs/developer_guide/adr](docs/developer_guide/adr).
+[DEVELOPMENT.md](DEVELOPMENT.md) covers dependency groups, test markers, debugging, Docker, and benchmarks. [CONTRIBUTING.md](CONTRIBUTING.md) has the contribution checklist; architecture decisions are recorded under [docs/adr](docs/adr).
 
 ## Status
 

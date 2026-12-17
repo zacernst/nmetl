@@ -1,4 +1,4 @@
-ADR-009: Star as Central Query Coordinator
+ADR-013: Star as Central Query Coordinator
 ==========================================
 
 :Status: Accepted (with known limitations)
