@@ -9,7 +9,6 @@ Validates that:
 from __future__ import annotations
 
 import pandas as pd
-import pytest
 from pycypher.evaluator_protocol import (
     ExpressionEvaluatorFactory,
     ExpressionEvaluatorProtocol,
@@ -117,5 +116,5 @@ def test_real_evaluator_has_protocol_methods():
     from pycypher.binding_evaluator import BindingExpressionEvaluator
 
     assert hasattr(BindingExpressionEvaluator, "evaluate")
-    assert callable(getattr(BindingExpressionEvaluator, "evaluate"))
+    assert callable(BindingExpressionEvaluator.evaluate)
     # `frame` is set as an instance attribute in __init__, verified via source inspection
