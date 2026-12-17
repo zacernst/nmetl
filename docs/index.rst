@@ -17,6 +17,7 @@ Pydantic AST, and a BindingFrame execution layer — no graph database required.
    deployment/index
    developer_guide/index
    adr/index
+   reports/index
 
 Overview
 --------

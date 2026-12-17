@@ -135,6 +135,28 @@ make help           # every target
 
 Alpha (`0.0.x`). The public API of `Star`, `ContextBuilder`, `Context`, the exception hierarchy, and `validate_query` is stable; see the [API stability table](packages/pycypher/README.md#api-stability) and [CHANGELOG.md](CHANGELOG.md).
 
+## Subdirectories & System Boundaries
+- `packages/` — [Workspace root](packages/README.md) for the three published packages: [pycypher](packages/pycypher/README.md) (query engine), [nmetl](packages/nmetl/README.md) (ETL/CLI layer), [shared](packages/shared/README.md) (logging/metrics/telemetry).
+- `examples/` — [Runnable example scripts](examples/README.md): quickstarts plus the `retail_analytics` and `social_network` tutorial pipelines.
+- `scripts/` — [CI quality-gate scripts](scripts/README.md): API-surface stability, import-cycle ratchet, orphan-module and security-pattern scans.
+- `docs/` — [Sphinx documentation](docs/README.md): ADRs, API reference, deployment/user/developer guides, tutorials.
+- `tests/` — engine test suite (pycypher/shared coverage); `nmetl`'s own tests live under `packages/nmetl/tests`. No contract file (test-only directory).
+
+## Global Invariants
+- Dependency direction is strictly one-way: `shared` depends on nothing; `pycypher` depends only on `shared`; `nmetl` depends on `pycypher` and `shared`. The engine never imports the ETL layer.
+- `scripts/check_import_cycles.py --ratchet` fails CI if any import cycle grows, merges, or is newly introduced versus `scripts/import_cycles_baseline.txt`.
+- `scripts/check_api_surface.py` fails CI if a name in `scripts/api_surface_baseline.txt` is removed from `pycypher.__all__` (breaking public API change).
+- Python 3.14 is required workspace-wide (`pyproject.toml`).
+
+## Global Side Effects
+- `nmetl health-server` / `nmetl.cli.system.health_server_impl` bind and listen on a TCP host:port.
+- `shared.exporters.StatsDExporter` opens a UDP socket and sends metrics over the network.
+- `shared.telemetry` conditionally starts a background Pyroscope profiler at import time.
+- `packages/nmetl/src/nmetl/sinks/neo4j.py` opens a live Neo4j network connection (see [packages/nmetl/README.md](packages/nmetl/README.md)).
+
+## System Verification
+- Run: `make test` (`uv run pytest -n <threads>`), or `make test-fast` for the quick, non-slow subset.
+
 ## License
 
 MIT. See [LICENSE.txt](LICENSE.txt).

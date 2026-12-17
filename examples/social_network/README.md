@@ -45,18 +45,24 @@ uv run python examples/social_network/run_demo.py
 
 ### 1. Data Loading
 
-Load CSV files into a PyCypher context using `ContextBuilder`:
+Load CSV files into a PyCypher context using `ContextBuilder.from_dict`:
 
 ```python
-from pycypher.ingestion import ContextBuilder
+import pandas as pd
+from pycypher import ContextBuilder
 
-ctx = (
-    ContextBuilder()
-    .add_entity_csv("Person", "data/people.csv")
-    .add_entity_csv("Company", "data/companies.csv")
-    .add_relationship_csv("KNOWS", "data/knows.csv")
-    .add_relationship_csv("WORKS_AT", "data/works_at.csv")
-    .build()
+people = pd.read_csv("data/people.csv")
+companies = pd.read_csv("data/companies.csv")
+knows = pd.read_csv("data/knows.csv")
+works_at = pd.read_csv("data/works_at.csv")
+
+context = ContextBuilder.from_dict(
+    {
+        "Person": people,
+        "Company": companies,
+        "KNOWS": knows,
+        "WORKS_AT": works_at,
+    },
 )
 ```
 
@@ -199,3 +205,24 @@ Add `timeout_seconds=10.0` to `execute_query()` or set
 - [Query Processing Guide](../../docs/user_guide/query_processing.rst)
 - [Performance Tuning](../../docs/user_guide/performance_tuning.rst)
 - [More Tutorials](../../docs/tutorials/index.rst)
+
+## Interface
+- `DATA_DIR = Path(__file__).parent / "data"` [run_demo.py]
+- `load_graph() -> Star`, `demo_basic_queries(star)`, `demo_filtering(star)`, `demo_relationships(star)`, `demo_aggregation(star)`, `demo_with_clause(star)`, `demo_set_operations(star)`, `demo_scalar_functions(star)`, `demo_optional_match(star)`, `demo_unwind(star)`, `demo_validation()`, `demo_error_handling(star)`, `demo_observability(star)`, `main()` [run_demo.py]
+- Helpers: `section(title)`, `show(query, result)` [run_demo.py]
+- No child subdirectory contracts: `data/` and `queries/` contain only CSV/Cypher data files, not source code, so they are not documented as separate packages.
+
+## Invariants
+- `load_graph()` reads CSVs from `DATA_DIR` (`people.csv`, `companies.csv`, `knows.csv`, `works_at.csv`) and builds the context via `ContextBuilder.from_dict({...})`, so file names/locations under `data/` must match those keys [run_demo.py:load_graph]
+- `main()` runs demo sections in a fixed order (`load_graph` → `demo_basic_queries` → ... → `demo_observability`) because later sections assume mutations from earlier ones (e.g. `demo_set_operations` sets `p.region` before later reads of the same `star`) [run_demo.py:main]
+- `demo_observability()` imports `shared.metrics.QUERY_METRICS` defensively inside a `try/except`, so the demo must still complete if that optional dependency/module is unavailable [run_demo.py:demo_observability]
+
+## Side Effects
+- Reads `data/people.csv`, `data/companies.csv`, `data/knows.csv`, `data/works_at.csv` via `pd.read_csv` [run_demo.py:load_graph]
+- `demo_set_operations(star)` mutates in-memory query state with a Cypher `SET p.region = 'West Coast'` on people in `'San Francisco'` [run_demo.py:demo_set_operations]
+- `logging.disable(logging.CRITICAL)` is invoked at `__main__` entry (not at import time) to suppress framework warnings from intentional error-handling demos [run_demo.py:`if __name__ == "__main__"`]
+- `demo_observability()` builds a `QueryProfiler(star=star)` and profiles a query, printing cumulative session metrics from `shared.metrics.QUERY_METRICS` when available [run_demo.py:demo_observability]
+
+## Verification
+- Run: `uv run python examples/social_network/run_demo.py` (from repo root)
+- Workspace test suite: `uv run pytest`
