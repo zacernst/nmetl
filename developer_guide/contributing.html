@@ -1436,9 +1436,19 @@ make<span class="w"> </span>coverage
 <li><p><strong>Make your changes</strong> — keep PRs focused on a single concern</p></li>
 <li><p><strong>Run the pre-PR check</strong> — a single command that formats, lints, type-checks,
 and runs the test suite:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>check<span class="w">   </span><span class="c1"># runs: lock-check → format → lint → typecheck → test-fast</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>check<span class="w">   </span><span class="c1"># lock-check → format → lint → lint-ratchet → typecheck</span>
+<span class="w">             </span><span class="c1"># → typecheck-ratchet → import-cycles-ratchet → test-fast</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check</span></code> runs <code class="docutils literal notranslate"><span class="pre">format</span></code>, which <strong>rewrites files in place</strong> — run it
+before staging, and <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">diff</span></code> afterwards.</p>
+<p>Two of those steps are ratchets rather than pass/fail gates.  <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">check</span></code>
+reports roughly a thousand violations and <code class="docutils literal notranslate"><span class="pre">ty</span></code> roughly 170 diagnostics;
+both counts are recorded per rule in <code class="docutils literal notranslate"><span class="pre">scripts/ruff_baseline.txt</span></code> and
+<code class="docutils literal notranslate"><span class="pre">scripts/ty_baseline.txt</span></code>, and <strong>may fall but never rise</strong>.  If you reduce
+a count, lock the improvement in with <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">lint-baseline</span></code> or
+<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">typecheck-baseline</span></code>.  If a count has to go up, re-record it and say
+in the pull request why.</p>
 </li>
 <li><p><strong>Push and open a PR</strong> against <code class="docutils literal notranslate"><span class="pre">main</span></code></p></li>
 </ol>
