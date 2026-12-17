@@ -77,7 +77,7 @@ nmetl security-check pipeline.yaml                             # URI / credentia
 nmetl health                                                   # exit 0/1/2 for probes
 nmetl health-server --bind 0.0.0.0                             # HTTP health + metrics
 nmetl metrics --diagnostic
-nmetl config --show-effective                                  # resolved PYCYPHER_* settings
+nmetl show-config --format table                              # resolved PYCYPHER_* settings
 ```
 
 Run `nmetl --help` or `nmetl <command> --help` for the full option list.
@@ -128,11 +128,48 @@ The suite reuses the engine's session fixtures (Spark, Neo4j, timing
 thresholds) from `tests/conftest.py`; static pipeline configs and sample
 data live in `packages/nmetl/tests/fixtures/`.
 
+## Subdirectories & System Boundaries
+
+- [`src/nmetl/`](src/nmetl/README.md) — the package implementation
+  (config models, validation, `PipelineBuilder`, introspection/sampling,
+  health server, CLI assembly, REPL), plus the
+  [`src/nmetl/cli/`](src/nmetl/cli/README.md) modular Click subcommand
+  tree and the [`src/nmetl/sinks/`](src/nmetl/sinks/README.md) optional
+  Neo4j write sink. Grounded Interface/Invariants/Side Effects for every
+  module live in those contract files rather than being duplicated here.
+- `tests/` — the package's pytest suite (see Tests above); excluded from
+  documentation as a test-only directory.
+- Upstream dependency: [`pycypher`](../pycypher/README.md) (query parsing
+  and execution) and [`shared`](../shared/README.md) (logging, metrics,
+  tracing). `nmetl` imports both; neither imports `nmetl`.
+
+## Global Invariants
+
+- Security-sensitive URIs are validated (scheme/private-network checks)
+  before any network call is attempted, both from pipeline config loading
+  and from CLI/REPL ad-hoc sources — see
+  [`src/nmetl/README.md`](src/nmetl/README.md) Invariants.
+- `SecurityError` raised while loading pipeline data sources is never
+  suppressed by the config's `on_error` policy, regardless of
+  `fail`/`warn`/`skip` setting.
+- `sinks/neo4j.py:197` uses the unparenthesized multi-exception form
+  `except TypeError, ValueError:`, valid under Python 3.14 (PEP 758) and
+  equivalent to `except (TypeError, ValueError):`; see
+  [`src/nmetl/sinks/README.md`](src/nmetl/sinks/README.md).
+
+## Global Side Effects
+
+- Reads/writes pipeline YAML, query files, and query output files on disk
+  or over the network (depending on URI scheme); opens a Neo4j driver
+  connection when the optional sink is used; serves blocking HTTP on
+  `nmetl health-server`; reads numerous `PYCYPHER_*` env vars. Full,
+  per-module detail is in [`src/nmetl/README.md`](src/nmetl/README.md).
+
 ## Documentation
 
 - [Data ETL pipeline tutorial](../../docs/tutorials/data_etl_pipeline.rst)
 - [API reference](../../docs/api/nmetl.rst)
-- [Deployment guide](../../docs/deployment/index.rst) (Docker image runs `nmetl health-server`)
+- [Deployment guide](../../docs/deployment/index.rst) (Docker Compose and Spark deployment modes)
 
 ## License
 

@@ -8,7 +8,7 @@ PyCypher parses [Cypher](https://neo4j.com/docs/cypher-manual/) graph queries an
 
 ## Installation
 
-PyCypher requires **Python 3.12+** and uses `uv` for dependency management.
+PyCypher requires **Python 3.14** and uses `uv` for dependency management.
 It is not yet published on PyPI — install from source:
 
 ```bash
@@ -146,6 +146,57 @@ PyCypher is in **Alpha** (`0.0.x`). The following symbols are considered **Stabl
 - `validate_query()`, `SemanticValidator`
 
 **Provisional** (API may change in `0.1.0`): `Pipeline`, `Stage`, `ResultCache`, `get_cache_stats()`
+
+## Tests
+
+```bash
+uv run pytest tests
+```
+
+There is no package-local `tests/` directory; `pycypher` is exercised by
+the repository-root suite (`testpaths = ["tests", "packages/nmetl/tests"]`
+in the root `pyproject.toml`), where 436+ files import `pycypher`.
+
+## Subdirectories & System Boundaries
+
+- [`src/pycypher/`](src/pycypher/README.md) — the full engine
+  implementation (grammar parsing, AST conversion, query planning/
+  optimization, the `BindingFrame` execution core, joins, expression
+  evaluators, graph indexing, multi-query composition, the `Star` entry
+  point) plus its seven subpackages: [`ast_models/`](src/pycypher/ast_models/README.md),
+  [`grammar_rule_mixins/`](src/pycypher/grammar_rule_mixins/README.md),
+  [`exceptions/`](src/pycypher/exceptions/README.md),
+  [`backends/`](src/pycypher/backends/README.md),
+  [`ingestion/`](src/pycypher/ingestion/README.md),
+  [`plan/`](src/pycypher/plan/README.md), and
+  [`scalar_functions/`](src/pycypher/scalar_functions/README.md).
+  Grounded Interface/Invariants/Side Effects for every module live in
+  those contract files rather than being duplicated here.
+- Downstream dependent: [`nmetl`](../nmetl/README.md) imports `pycypher`
+  for query parsing/execution; `pycypher` never imports `nmetl`.
+- `shared` (used for logging/metrics/tracing): see
+  [`../shared/README.md`](../shared/README.md).
+
+## Global Invariants
+
+- Query execution enforces hard resource ceilings throughout (cross-join
+  row caps, collection-size caps, BFS frontier/row caps, regex-pattern
+  validation against ReDoS) and rolls back any in-progress mutation shadow
+  state on failure — see [`src/pycypher/README.md`](src/pycypher/README.md)
+  Invariants for the full, file-grounded list.
+- Security-sensitive boundaries (SQL identifier sanitization, SSRF
+  hostname checks, path-traversal guards, Cypher-identifier validation)
+  are enforced at the ingestion and evaluator layers; see
+  [`src/pycypher/ingestion/README.md`](src/pycypher/ingestion/README.md).
+
+## Global Side Effects
+
+- Executes read/write SQL and DDL/DML against the active backend
+  (pandas/DuckDB/Polars/Spark); may spawn background threads (grammar
+  pre-compilation, AST-cache warmup); reads `PYCYPHER_*` environment
+  variables for most tunables; emits structured audit/metrics/logging
+  records. Full, per-module detail is in
+  [`src/pycypher/README.md`](src/pycypher/README.md).
 
 ## Documentation
 

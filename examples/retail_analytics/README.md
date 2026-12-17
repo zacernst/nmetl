@@ -216,3 +216,27 @@ After running this example:
 - Compare programmatic vs. CLI execution for your use case
 
 This demonstrates the full power of PyCypher for complex, multi-stage ETL pipelines!
+
+## Interface
+- `run_pipeline.py` — `setup_logging()`, `load_pipeline_context() -> tuple[ContextBuilder, Star]`, `execute_stage_1_customer_metrics(star)`, `execute_stage_2_customer_segmentation(star)`, `execute_stage_3_product_analytics(star)`, `execute_stage_4_business_report(star)`, `save_results(result, filename)`, `main()` [run_pipeline.py]
+- `validate_tutorial.py` — `cleanup_output()`, `run_python_method()`, `run_cli_method()`, `verify_output_files()`, `verify_data_consistency()`, `main()` [validate_tutorial.py]
+- `pipeline.yaml` — declarative CLI pipeline spec consumed by `uv run python -m nmetl.nmetl_cli run pipeline.yaml` [pipeline.yaml]
+- `queries/*.cypher` — external Cypher sources referenced by `pipeline.yaml`'s `queries[].source` entries [pipeline.yaml]
+- No child subdirectory contracts: `data/`, `output/`, and `queries/` contain only CSV/Cypher data files, not source code, so they are not documented as separate packages.
+
+## Invariants
+- `run_pipeline.py` resolves `data/` and `output/` paths relative to the **monorepo root** (`Path("examples/retail_analytics/data")`, `Path("examples/retail_analytics/output")`), so it must be run as `uv run python examples/retail_analytics/run_pipeline.py` from the repo root [run_pipeline.py:load_pipeline_context, run_pipeline.py:save_results]
+- `pipeline.yaml` resolves `uri` paths relative to the YAML file's own directory, so the `nmetl` CLI must be invoked from `examples/retail_analytics/` [pipeline.yaml]
+- Pipeline stages must execute in dependency order: Stage 1 (`CustomerMetrics`) before Stage 2 (`CustomerSegment`); Stage 3 (`ProductAnalytics`) is independent of Stages 1–2; Stage 4 (`BusinessReport`) depends on both Stage 2 and Stage 3 [run_pipeline.py:main]
+- `business_report_simple.cypher` (not `business_report.cypher`) is the version wired into `pipeline.yaml`, because `collect()` in the original causes CLI type errors [pipeline.yaml, README.md "Troubleshooting"]
+
+## Side Effects
+- Reads `data/customers.csv`, `data/products.csv`, `data/orders.csv` via `ContextBuilder.add_entity(...)` [run_pipeline.py:load_pipeline_context]
+- Creates `output/` (`Path.mkdir(exist_ok=True)`) and writes `customer_metrics.csv`, `customer_segments.csv`, `product_performance.csv`, `executive_report.csv` [run_pipeline.py:save_results]
+- `validate_tutorial.py` deletes and recreates an `output/` directory via `shutil.rmtree` and spawns `uv run python ...` / `uv run python -m nmetl.nmetl_cli run pipeline.yaml` subprocesses [validate_tutorial.py:cleanup_output, validate_tutorial.py:run_python_method, validate_tutorial.py:run_cli_method]
+- Configures process-wide logging via `logging.basicConfig(...)` [run_pipeline.py:setup_logging]
+
+## Verification
+- Run: `uv run python examples/retail_analytics/run_pipeline.py` (from repo root) or `cd examples/retail_analytics && uv run python -m nmetl.nmetl_cli run pipeline.yaml --verbose`
+- Automated check: `cd examples/retail_analytics && uv run python validate_tutorial.py`
+- Workspace test suite: `uv run pytest`
