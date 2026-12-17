@@ -37,6 +37,20 @@ The Lark parse tree is transformed into Pydantic AST models through a
 concern (literals, expressions, patterns, statements), following the Single
 Responsibility Principle.
 
+Alternatives Considered
+-----------------------
+
+1. **LALR parser** (Lark also supports LALR) — Faster, but requires the
+   grammar to be unambiguous.  Cypher's syntax makes this difficult without
+   significant grammar restructuring.
+
+2. **ANTLR** — Powerful but requires a Java runtime for grammar compilation
+   and generates code that is harder to integrate into a pure-Python project.
+
+3. **Hand-written recursive descent** — Maximum flexibility but extremely
+   labor-intensive for a grammar as large as Cypher, and difficult to maintain
+   as the grammar evolves.
+
 Consequences
 ------------
 

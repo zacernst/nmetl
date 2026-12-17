@@ -35,6 +35,19 @@ execution.  A BindingFrame is a pandas DataFrame where:
 
 The column *is* the variable — no lookup table required.
 
+Alternatives Considered
+-----------------------
+
+1. **Keep legacy relational algebra** — Too fragile; ``variable_map`` threading
+   was the root cause of multiple production bugs.
+
+2. **Prefixed column names** (``Person__name``) — Still bleeds internal naming
+   conventions into operator logic and forces every operator to understand
+   the prefix format.
+
+3. **Hash-ID columns with external symbol table** — Marginally cleaner but
+   still requires lookup-table indirection for every property access.
+
 Consequences
 ------------
 
