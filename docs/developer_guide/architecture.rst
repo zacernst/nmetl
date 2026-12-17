@@ -10,7 +10,7 @@ This is a **monorepo workspace** containing several interdependent packages:
 
 .. code-block:: text
 
-   pycypher-nmetl/
+   nmetl/
    ├── packages/
    │   ├── shared/         # Common utilities and logging
    │   ├── pycypher/       # Cypher parser, AST, execution engine, ingestion layer

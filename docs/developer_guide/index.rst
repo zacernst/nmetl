@@ -19,7 +19,7 @@ Information for developers contributing to PyCypher.
 New Contributors
 -----------------
 
-Start with the `CONTRIBUTING.md <https://github.com/pycypher/pycypher-nmetl/blob/main/CONTRIBUTING.md>`_
+Start with the `CONTRIBUTING.md <https://github.com/zacernst/nmetl/blob/main/CONTRIBUTING.md>`_
 file at the repository root — it covers quick start setup, what to work on,
 debugging tips, and the submission process.  The pages below go deeper into
 each topic.
