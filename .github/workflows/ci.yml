@@ -144,7 +144,11 @@ jobs:
     name: API Surface Check
     needs: lock-check
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    # Runs on pushes too, not only pull requests. The check compares
+    # pycypher.__all__ against the committed scripts/api_surface_baseline.txt
+    # and needs no base ref, so there was nothing to gain from skipping it --
+    # and `main` is unprotected, so a direct push was bypassing the one gate
+    # that catches a breaking public-API change.
 
     steps:
       - name: Checkout repository
@@ -458,6 +462,15 @@ jobs:
     name: Documentation build
     needs: lock-check
     runs-on: ubuntu-latest
+    # The workflow-level concurrency group keys on `head_ref || run_id`, which
+    # does not serialise pushes to main -- two merges in quick succession each
+    # trigger a deploy, and two concurrent pushes to gh-pages cannot both
+    # fast-forward, so one fails. That is what reddened the docs job on #15.
+    # cancel-in-progress is false on purpose: a queued deploy should wait for
+    # the one in flight, never interrupt it mid-push.
+    concurrency:
+      group: gh-pages-deploy
+      cancel-in-progress: false
 
     steps:
       - name: Checkout repository
