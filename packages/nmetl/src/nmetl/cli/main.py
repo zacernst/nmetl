@@ -6,9 +6,11 @@ import difflib
 
 import click
 
+from nmetl._cli_query import register as register_adhoc_query
+
 from .interactive import repl
 from .pipeline import list_queries, run, validate
-from .query import format_query, parse, query
+from .query import format_query, parse
 from .schema import functions, schema
 from .security import security_check
 from .system import config, health, health_server, metrics, show_config
@@ -37,34 +39,51 @@ class SuggestingGroup(click.Group):
 
 
 @click.group(cls=SuggestingGroup)
+@click.version_option(package_name="nmetl")
 @click.option(
     "--verbose",
     "-v",
     is_flag=True,
-    default=False,
-    help="Enable verbose output.",
+    help="Enable INFO-level logging.",
 )
 @click.option(
     "--debug",
     is_flag=True,
-    default=False,
-    help="Enable debug mode with detailed error traces.",
+    help="Enable DEBUG-level logging (implies --verbose).",
 )
 def cli(*, verbose: bool, debug: bool) -> None:
-    """nmetl: ETL pipeline runner powered by PyCypher.
+    r"""Nmetl — Node-to-node Managed ETL pipeline runner.
 
-    Run Cypher-based ETL pipelines against CSV, Parquet, and other data sources.
-    Build graph data models and execute complex transformations with declarative
-    Cypher queries.
+    Run PyCypher-based ETL pipelines defined in a YAML configuration file.
+    Data flows from one or more source files or databases through Cypher
+    queries, with results written to configured output sinks.
+
+    Typical workflow:
+
+    \b
+    1. Write a pipeline config file (YAML)
+    2. nmetl validate pipeline.yaml   — check for errors
+    3. nmetl run pipeline.yaml        — execute the pipeline
+
+    For ad-hoc queries without a config file:
+
+    \b
+    nmetl query 'MATCH (p:Person) RETURN p.name' --entity Person=people.csv
+
+    Explore available Cypher functions and syntax:
+
+    \b
+    nmetl functions -v              — list all functions with descriptions
+    nmetl parse --validate "..."    — check a query for errors
     """
+    import logging
+
+    from shared.logger import LOGGER
+
     if debug:
-        import logging
-
-        logging.basicConfig(level=logging.DEBUG)
+        LOGGER.setLevel(logging.DEBUG)
     elif verbose:
-        import logging
-
-        logging.basicConfig(level=logging.INFO)
+        LOGGER.setLevel(logging.INFO)
 
 
 # Register pipeline commands
@@ -72,9 +91,19 @@ cli.add_command(run)
 cli.add_command(validate)
 cli.add_command(list_queries)
 
-# Register query processing commands
+# Register query processing commands.
+#
+# `query` comes from nmetl._cli_query rather than nmetl.cli.query: that is the
+# implementation the console script has always shipped, and it is the richer
+# of the two — it carries --id-col, --no-header, --rel and --timeout, and its
+# --format accepts parquet, jsonl, markdown and dot alongside csv/json/table,
+# with the renderers to back them. Registering it here keeps the shipped
+# interface byte-for-byte while the entry point moves to this group. It still
+# imports helpers from nmetl.nmetl_cli at call time, so that module remains
+# load-bearing for this one command; collapsing it into nmetl.cli.common is
+# the remaining step of the refactor and is deliberately not done here.
 cli.add_command(parse)
-cli.add_command(query)
+register_adhoc_query(cli)
 cli.add_command(format_query)
 
 # Register schema and metadata commands

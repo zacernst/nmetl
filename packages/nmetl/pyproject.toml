@@ -51,7 +51,10 @@ all = ["nmetl[neo4j,cloud]"]
 Homepage = "https://github.com/zacernst/pycypher-nmetl"
 
 [project.scripts]
-nmetl = "nmetl.nmetl_cli:main"
+# nmetl.cli.main:cli is the modular group; nmetl.nmetl_cli still defines the
+# same commands and the helpers the ad-hoc `query` command imports at call
+# time, so it is kept, not deleted.
+nmetl = "nmetl.cli.main:cli"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nmetl"]

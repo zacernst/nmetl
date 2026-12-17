@@ -11,6 +11,16 @@ changes may occur in any 0.0.x release.
 
 ### Changed
 
+- The `nmetl` console script now points at the modular click group
+  (`nmetl.cli.main:cli`) instead of the legacy monolith. **`nmetl
+  security-check` and `nmetl show-config` are reachable for the first time** —
+  both were implemented and documented but unregistered on the group the entry
+  point used. No existing command changed: `query` is still the
+  `nmetl._cli_query` implementation, with `--id-col`, `--no-header`, `--rel`,
+  `--timeout` and all seven `--format` choices (csv, parquet, json, jsonl,
+  markdown, table, dot) intact, and `--version` and the full group help text
+  were carried over. `nmetl.nmetl_cli` is retained: it still defines the
+  helpers the ad-hoc `query` command imports at call time.
 - Importing `pycypher` no longer imports pandas. `constants`,
   `execution_scope`, `ingestion.context_builder` and `ingestion.data_sources`
   now guard their pandas imports with `TYPE_CHECKING` or import inside the
