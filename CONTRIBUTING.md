@@ -9,8 +9,8 @@ For the full contributing guide — including development environment setup, cod
 ## Quick Start
 
 ```bash
-git clone https://github.com/zacernst/pycypher-nmetl.git
-cd pycypher-nmetl
+git clone https://github.com/zacernst/nmetl.git
+cd nmetl
 make setup
 make check
 ```

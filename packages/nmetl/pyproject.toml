@@ -48,7 +48,7 @@ cloud = ["s3fs>=2025.1.0,<2027.0.0", "gcsfs>=2025.1.0,<2027.0.0"]
 all = ["nmetl[neo4j,cloud]"]
 
 [project.urls]
-Homepage = "https://github.com/zacernst/pycypher-nmetl"
+Homepage = "https://github.com/zacernst/nmetl"
 
 [project.scripts]
 # nmetl.cli.main:cli is the modular group; nmetl.nmetl_cli still defines the

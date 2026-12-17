@@ -29,7 +29,7 @@ Container starts but ``uv sync`` fails
 
    # Clear the uv cache volume
    docker compose down
-   docker volume rm pycypher-nmetl_uv-cache
+   docker volume rm nmetl_uv-cache
    make dev-up
 
 Port conflicts
