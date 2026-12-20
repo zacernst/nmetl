@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Release Process &mdash; PyCypher 0.0.19 documentation</title>
+  <title>Releases &mdash; PyCypher 0.0.19 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
@@ -992,16 +992,15 @@
 <li class="toctree-l3"><a class="reference internal" href="testing.html#type-checking">Type Checking</a></li>
 </ul>
 </li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">Release Process</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#version-numbering">Version Numbering</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#pre-release-checklist">Pre-Release Checklist</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#bump-version">Bump Version</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Releases</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#there-is-no-release">There Is No Release</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#what-production-means-here">What “Production” Means Here</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#versions">Versions</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#identifying-a-build">Identifying a build</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="#building-packages">Building Packages</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#publishing">Publishing</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#post-release">Post-Release</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#ci-cd">CI/CD</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#if-this-changes">If This Changes</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#pre-merge-checks">Pre-Merge Checks</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="security.html">Security Hardening &amp; Compliance</a><ul>
@@ -1249,7 +1248,7 @@
   <ul class="wy-breadcrumbs">
       <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
           <li class="breadcrumb-item"><a href="index.html">Developer Guide</a></li>
-      <li class="breadcrumb-item active">Release Process</li>
+      <li class="breadcrumb-item active">Releases</li>
       <li class="wy-breadcrumbs-aside">
             <a href="../_sources/developer_guide/release.rst.txt" rel="nofollow"> View page source</a>
       </li>
@@ -1259,126 +1258,129 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="release-process">
-<h1>Release Process<a class="headerlink" href="#release-process" title="Link to this heading"></a></h1>
-<p>How PyCypher versions are numbered, built, and published.</p>
+  <section id="releases">
+<h1>Releases<a class="headerlink" href="#releases" title="Link to this heading"></a></h1>
+<p><strong>This project is source-install-only. There is no published release, and no
+release process.</strong> This page says what that means, how to identify a build of
+it, and what would have to be built to change the situation.</p>
 <nav class="contents local" id="in-this-guide">
 <p class="topic-title">In this guide</p>
 <ul class="simple">
-<li><p><a class="reference internal" href="#version-numbering" id="id1">Version Numbering</a></p></li>
-<li><p><a class="reference internal" href="#pre-release-checklist" id="id2">Pre-Release Checklist</a></p>
+<li><p><a class="reference internal" href="#there-is-no-release" id="id1">There Is No Release</a></p></li>
+<li><p><a class="reference internal" href="#what-production-means-here" id="id2">What “Production” Means Here</a></p></li>
+<li><p><a class="reference internal" href="#versions" id="id3">Versions</a></p>
 <ul>
-<li><p><a class="reference internal" href="#bump-version" id="id3">Bump Version</a></p></li>
+<li><p><a class="reference internal" href="#identifying-a-build" id="id4">Identifying a build</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#building-packages" id="id4">Building Packages</a></p></li>
-<li><p><a class="reference internal" href="#publishing" id="id5">Publishing</a></p></li>
-<li><p><a class="reference internal" href="#post-release" id="id6">Post-Release</a></p></li>
-<li><p><a class="reference internal" href="#ci-cd" id="id7">CI/CD</a></p></li>
+<li><p><a class="reference internal" href="#if-this-changes" id="id5">If This Changes</a></p></li>
+<li><p><a class="reference internal" href="#pre-merge-checks" id="id6">Pre-Merge Checks</a></p></li>
 </ul>
 </nav>
-<section id="version-numbering">
-<h2><a class="toc-backref" href="#id1" role="doc-backlink">Version Numbering</a><a class="headerlink" href="#version-numbering" title="Link to this heading"></a></h2>
-<p>PyCypher follows <a class="reference external" href="https://semver.org/">Semantic Versioning</a> (<code class="docutils literal notranslate"><span class="pre">MAJOR.MINOR.PATCH</span></code>):</p>
+<section id="there-is-no-release">
+<h2><a class="toc-backref" href="#id1" role="doc-backlink">There Is No Release</a><a class="headerlink" href="#there-is-no-release" title="Link to this heading"></a></h2>
+<p>As of 2026-12-19:</p>
 <ul class="simple">
-<li><p><strong>MAJOR</strong> — incompatible API changes</p></li>
-<li><p><strong>MINOR</strong> — new functionality, backwards-compatible</p></li>
-<li><p><strong>PATCH</strong> — backwards-compatible bug fixes</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">tag</span></code> is empty. No release has ever been cut.</p></li>
+<li><p>Nothing is published to PyPI. <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">nmetl</span></code> is a 404 — the name is
+unclaimed.</p></li>
+<li><p>Two of the three distribution names are owned by unrelated projects:
+<code class="docutils literal notranslate"><span class="pre">pycypher</span></code> is <a class="reference external" href="https://github.com/cleishm/libcypher-parser/tree/master/pycypher">Chris Leishman’s Python bindings for libcypher-parser</a>
+(v0.5.9), and <code class="docutils literal notranslate"><span class="pre">shared</span></code> is Pyrustic Architect (v0.0.32). <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span>
+<span class="pre">pycypher</span></code> installs a stranger’s library, which is worse than failing.</p></li>
+<li><p>There is no publish target in the <code class="docutils literal notranslate"><span class="pre">Makefile</span></code> — <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">build</span></code> builds
+wheels and nothing uploads them — and <code class="docutils literal notranslate"><span class="pre">.github/workflows/</span></code> contains only
+<code class="docutils literal notranslate"><span class="pre">ci.yml</span></code>.</p></li>
 </ul>
-<p>The current version is declared in:</p>
+<p>The only supported install is from a clone, which is what both READMEs now
+document:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/zacernst/nmetl.git
+<span class="nb">cd</span><span class="w"> </span>nmetl
+make<span class="w"> </span>setup
+make<span class="w"> </span>test-fast
+</pre></div>
+</div>
+<p>This page used to describe a release process in detail: a <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">bump</span>
+<span class="pre">BUMP=micro</span></code> target that does not exist, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">publish</span></code> against credentials
+that were never configured, and “three <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> files” that must be
+updated in sync when there are four. Someone following it would have failed at
+the first command. Documenting a process that does not exist is worse than
+documenting none, because it is read as a statement that releasing is
+supported.</p>
+</section>
+<section id="what-production-means-here">
+<h2><a class="toc-backref" href="#id2" role="doc-backlink">What “Production” Means Here</a><a class="headerlink" href="#what-production-means-here" title="Link to this heading"></a></h2>
+<p>Only the documentation site. A change to <code class="docutils literal notranslate"><span class="pre">docs/</span></code> reaches users when CI
+deploys to GitHub Pages from <code class="docutils literal notranslate"><span class="pre">main</span></code>; a change to <code class="docutils literal notranslate"><span class="pre">packages/</span></code> reaches
+nobody outside this repository, because nothing installs this code from
+anywhere but a clone.</p>
+<p>This matters for the board-loop contract’s “the change is running in
+production” check: for a code task in this repository, that condition is
+<strong>not satisfiable and should not be claimed</strong>. The honest completion evidence
+for a code change here is a green CI run on <code class="docutils literal notranslate"><span class="pre">main</span></code> plus the merge commit —
+see §3 of <code class="docutils literal notranslate"><span class="pre">docs/board_loop_contract.md</span></code> in the FastOpenData repository,
+which covers this repository as a work surface.</p>
+</section>
+<section id="versions">
+<h2><a class="toc-backref" href="#id3" role="doc-backlink">Versions</a><a class="headerlink" href="#versions" title="Link to this heading"></a></h2>
+<p>Each package carries its own version in its own manifest:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> (root workspace)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">packages/pycypher/pyproject.toml</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">packages/nmetl/pyproject.toml</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">packages/shared/pyproject.toml</span></code></p></li>
 </ul>
-<p>All three must be updated in sync for a release.</p>
-</section>
-<section id="pre-release-checklist">
-<h2><a class="toc-backref" href="#id2" role="doc-backlink">Pre-Release Checklist</a><a class="headerlink" href="#pre-release-checklist" title="Link to this heading"></a></h2>
-<p>Before cutting a release, verify:</p>
-<ol class="arabic">
-<li><p><strong>All tests pass</strong></p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>pytest
-</pre></div>
-</div>
-</li>
-<li><p><strong>Type checking passes</strong></p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>ty<span class="w"> </span>check
-</pre></div>
-</div>
-</li>
-<li><p><strong>Formatting is clean</strong></p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>format
-</pre></div>
-</div>
-</li>
-<li><p><strong>Documentation builds without errors</strong></p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>docs
-</pre></div>
-</div>
-</li>
-<li><p><strong>CHANGELOG or commit history</strong> documents all notable changes since the
-last release</p></li>
-</ol>
-<section id="bump-version">
-<h3><a class="toc-backref" href="#id3" role="doc-backlink">Bump Version</a><a class="headerlink" href="#bump-version" title="Link to this heading"></a></h3>
-<p>The Makefile provides a <code class="docutils literal notranslate"><span class="pre">BUMP</span></code> variable (default: <code class="docutils literal notranslate"><span class="pre">micro</span></code>):</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Patch bump (0.0.1 → 0.0.2)</span>
-make<span class="w"> </span>bump<span class="w"> </span><span class="nv">BUMP</span><span class="o">=</span>micro
-
-<span class="c1"># Minor bump (0.0.1 → 0.1.0)</span>
-make<span class="w"> </span>bump<span class="w"> </span><span class="nv">BUMP</span><span class="o">=</span>minor
-
-<span class="c1"># Major bump (0.0.1 → 1.0.0)</span>
-make<span class="w"> </span>bump<span class="w"> </span><span class="nv">BUMP</span><span class="o">=</span>major
-</pre></div>
-</div>
-<p>If the <code class="docutils literal notranslate"><span class="pre">bump</span></code> target is not available, update the version strings in the
-three <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> files manually.</p>
+<p>and the workspace root, <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>, carries one too. The root is an
+aggregator that depends on the three members and is not independently
+distributable, so its version is a formality.</p>
+<p><strong>The member versions are deliberately not kept in sync.</strong> This page
+previously said they “must be updated in sync for a release”, which is both
+untrue of a uv workspace — members version independently, that being much of
+the point — and moot while there is no release. They currently differ
+(<code class="docutils literal notranslate"><span class="pre">pycypher</span></code> has been iterated on more than the others) and that is fine.</p>
+<p>What is <em>not</em> fine is the same version written twice. <code class="docutils literal notranslate"><span class="pre">__version__</span></code> in
+<code class="docutils literal notranslate"><span class="pre">pycypher/__init__.py</span></code> and <code class="docutils literal notranslate"><span class="pre">nmetl/__init__.py</span></code> used to be literals
+duplicating the manifest; they are now read from the installed distribution
+metadata, so each package has exactly one place its version is declared.
+<code class="docutils literal notranslate"><span class="pre">tests/test_release_story.py</span></code> holds that property.</p>
+<section id="identifying-a-build">
+<h3><a class="toc-backref" href="#id4" role="doc-backlink">Identifying a build</a><a class="headerlink" href="#identifying-a-build" title="Link to this heading"></a></h3>
+<p>For a source install, the version string is not the identifier that matters —
+four of the five possible values are <code class="docutils literal notranslate"><span class="pre">0.0.1</span></code>. <strong>The git commit is the
+version.</strong> When reporting a problem or recording what was deployed, quote
+<code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">rev-parse</span> <span class="pre">--short</span> <span class="pre">HEAD</span></code>, not <code class="docutils literal notranslate"><span class="pre">nmetl</span> <span class="pre">--version</span></code>.</p>
 </section>
 </section>
-<section id="building-packages">
-<h2><a class="toc-backref" href="#id4" role="doc-backlink">Building Packages</a><a class="headerlink" href="#building-packages" title="Link to this heading"></a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Build wheel and sdist for each package</span>
-uv<span class="w"> </span>build<span class="w"> </span>packages/shared
-uv<span class="w"> </span>build<span class="w"> </span>packages/pycypher
-</pre></div>
-</div>
-<p>Built artefacts are placed in <code class="docutils literal notranslate"><span class="pre">dist/</span></code>.</p>
-</section>
-<section id="publishing">
-<h2><a class="toc-backref" href="#id5" role="doc-backlink">Publishing</a><a class="headerlink" href="#publishing" title="Link to this heading"></a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Publish to PyPI (requires credentials)</span>
-uv<span class="w"> </span>publish<span class="w"> </span>dist/*
-
-<span class="c1"># Or publish to a test index first</span>
-uv<span class="w"> </span>publish<span class="w"> </span>--index<span class="w"> </span>testpypi<span class="w"> </span>dist/*
-</pre></div>
-</div>
-<p>Ensure your PyPI credentials are configured (e.g. via <code class="docutils literal notranslate"><span class="pre">~/.pypirc</span></code> or
-environment variables <code class="docutils literal notranslate"><span class="pre">UV_PUBLISH_TOKEN</span></code>).</p>
-</section>
-<section id="post-release">
-<h2><a class="toc-backref" href="#id6" role="doc-backlink">Post-Release</a><a class="headerlink" href="#post-release" title="Link to this heading"></a></h2>
-<p>After a successful publish:</p>
+<section id="if-this-changes">
+<h2><a class="toc-backref" href="#id5" role="doc-backlink">If This Changes</a><a class="headerlink" href="#if-this-changes" title="Link to this heading"></a></h2>
+<p>Publishing would need, at minimum:</p>
 <ol class="arabic simple">
-<li><p>Tag the release in git: <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">tag</span> <span class="pre">v0.1.0</span> <span class="pre">&amp;&amp;</span> <span class="pre">git</span> <span class="pre">push</span> <span class="pre">origin</span> <span class="pre">v0.1.0</span></code></p></li>
-<li><p>Create a GitHub Release from the tag with release notes</p></li>
-<li><p>Bump the version in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> files to the next development
-version (e.g. <code class="docutils literal notranslate"><span class="pre">0.1.1.dev0</span></code>) if desired</p></li>
+<li><p><strong>A decision about names.</strong> <code class="docutils literal notranslate"><span class="pre">pycypher</span></code> and <code class="docutils literal notranslate"><span class="pre">shared</span></code> are taken. Either
+publish under different distribution names — note that a distribution name
+is independent of the import name, so <code class="docutils literal notranslate"><span class="pre">nmetl-pycypher</span></code> on PyPI could
+still provide <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">pycypher</span></code> — or publish only <code class="docutils literal notranslate"><span class="pre">nmetl</span></code> and vendor
+the rest, or pursue the <code class="docutils literal notranslate"><span class="pre">pycypher</span></code> name through PyPI’s abandoned-project
+process, which is slow and uncertain against a maintained incumbent.</p></li>
+<li><p><strong>A publish workflow and credentials.</strong> Neither exists.</p></li>
+<li><p><strong>Reconciled versions</strong>, if and only if a release is to be cut from more
+than one member at a time.</p></li>
 </ol>
+<p>Until one of those is chosen and built, this page should keep saying there is
+no release. Tracked as <code class="docutils literal notranslate"><span class="pre">1k5hqkfghce</span></code> on the FastOpenData board, where
+option 3 — source-install-only for now — is the recorded decision.</p>
 </section>
-<section id="ci-cd">
-<h2><a class="toc-backref" href="#id7" role="doc-backlink">CI/CD</a><a class="headerlink" href="#ci-cd" title="Link to this heading"></a></h2>
-<p>The GitHub Actions workflow (<code class="docutils literal notranslate"><span class="pre">.github/workflows/ci.yml</span></code>) runs on every push
-and PR:</p>
-<ul class="simple">
-<li><p>Tests on Python 3.14 (free-threaded build)</p></li>
-<li><p>Linting and formatting checks</p></li>
-<li><p>Type checking with <code class="docutils literal notranslate"><span class="pre">ty</span></code></p></li>
-</ul>
-<p>Releases can be automated by configuring a publish workflow triggered on
-tagged commits.</p>
+<section id="pre-merge-checks">
+<h2><a class="toc-backref" href="#id6" role="doc-backlink">Pre-Merge Checks</a><a class="headerlink" href="#pre-merge-checks" title="Link to this heading"></a></h2>
+<p>What does exist, and is enforced on every pull request by
+<code class="docutils literal notranslate"><span class="pre">.github/workflows/ci.yml</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>test-fast<span class="w">    </span><span class="c1"># the suite, in parallel</span>
+make<span class="w"> </span>lint<span class="w">         </span><span class="c1"># ruff, ratcheted against scripts/ruff_baseline.txt</span>
+make<span class="w"> </span>typecheck<span class="w">    </span><span class="c1"># ty, ratcheted against scripts/ty_baseline.txt</span>
+make<span class="w"> </span>docs<span class="w">         </span><span class="c1"># the Sphinx build the Pages deploy uses</span>
+make<span class="w"> </span>security<span class="w">     </span><span class="c1"># pip-audit, and bandit at high (blocking) and medium</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">main</span></code> is protected: nine required status checks, linear history, no force
+pushes. A change reaches the docs site only by passing them.</p>
 </section>
 </section>
 
