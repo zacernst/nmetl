@@ -122,6 +122,8 @@ release.  The following table summarises the stability of each public symbol:
 
 from __future__ import annotations
 
+from importlib.metadata import PackageNotFoundError as _PackageNotFoundError
+from importlib.metadata import version as _metadata_version
 from pycypher.config import apply_preset, show_config
 from pycypher.exceptions import (
     ASTConversionError,
@@ -157,7 +159,16 @@ from pycypher.relational_models import (
     RelationshipTable,
 )
 
-__version__ = "0.0.19"
+#: Read from the installed distribution metadata rather than written
+#: here. The literal this replaces was a second copy of the version in
+#: packages/pycypher/pyproject.toml, free to drift from it silently --
+#: and with no release process to force the two to be updated
+#: together, nothing would have caught it.
+try:
+    __version__ = _metadata_version("pycypher")
+except _PackageNotFoundError:  # pragma: no cover - installed in every
+    # supported setup; a source tree with no install is the exception.
+    __version__ = "0.0.0+unknown"
 
 __all__ = [
     # Exceptions — parse/conversion errors
