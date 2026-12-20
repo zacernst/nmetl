@@ -1,124 +1,129 @@
-Release Process
-===============
+Releases
+========
 
-How PyCypher versions are numbered, built, and published.
+**This project is source-install-only. There is no published release, and no
+release process.** This page says what that means, how to identify a build of
+it, and what would have to be built to change the situation.
 
 .. contents:: In this guide
    :local:
    :depth: 2
 
-Version Numbering
------------------
+There Is No Release
+-------------------
 
-PyCypher follows `Semantic Versioning <https://semver.org/>`_ (``MAJOR.MINOR.PATCH``):
+As of 2026-12-19:
 
-- **MAJOR** — incompatible API changes
-- **MINOR** — new functionality, backwards-compatible
-- **PATCH** — backwards-compatible bug fixes
+- ``git tag`` is empty. No release has ever been cut.
+- Nothing is published to PyPI. ``pip install nmetl`` is a 404 — the name is
+  unclaimed.
+- Two of the three distribution names are owned by unrelated projects:
+  ``pycypher`` is `Chris Leishman's Python bindings for libcypher-parser
+  <https://github.com/cleishm/libcypher-parser/tree/master/pycypher>`_
+  (v0.5.9), and ``shared`` is Pyrustic Architect (v0.0.32). ``pip install
+  pycypher`` installs a stranger's library, which is worse than failing.
+- There is no publish target in the ``Makefile`` — ``make build`` builds
+  wheels and nothing uploads them — and ``.github/workflows/`` contains only
+  ``ci.yml``.
 
-The current version is declared in:
+The only supported install is from a clone, which is what both READMEs now
+document:
 
-- ``pyproject.toml`` (root workspace)
+.. code-block:: bash
+
+   git clone https://github.com/zacernst/nmetl.git
+   cd nmetl
+   make setup
+   make test-fast
+
+This page used to describe a release process in detail: a ``make bump
+BUMP=micro`` target that does not exist, ``uv publish`` against credentials
+that were never configured, and "three ``pyproject.toml`` files" that must be
+updated in sync when there are four. Someone following it would have failed at
+the first command. Documenting a process that does not exist is worse than
+documenting none, because it is read as a statement that releasing is
+supported.
+
+What "Production" Means Here
+----------------------------
+
+Only the documentation site. A change to ``docs/`` reaches users when CI
+deploys to GitHub Pages from ``main``; a change to ``packages/`` reaches
+nobody outside this repository, because nothing installs this code from
+anywhere but a clone.
+
+This matters for the board-loop contract's "the change is running in
+production" check: for a code task in this repository, that condition is
+**not satisfiable and should not be claimed**. The honest completion evidence
+for a code change here is a green CI run on ``main`` plus the merge commit —
+see §3 of ``docs/board_loop_contract.md`` in the FastOpenData repository,
+which covers this repository as a work surface.
+
+Versions
+--------
+
+Each package carries its own version in its own manifest:
+
 - ``packages/pycypher/pyproject.toml``
+- ``packages/nmetl/pyproject.toml``
 - ``packages/shared/pyproject.toml``
 
-All three must be updated in sync for a release.
+and the workspace root, ``pyproject.toml``, carries one too. The root is an
+aggregator that depends on the three members and is not independently
+distributable, so its version is a formality.
 
-Pre-Release Checklist
----------------------
+**The member versions are deliberately not kept in sync.** This page
+previously said they "must be updated in sync for a release", which is both
+untrue of a uv workspace — members version independently, that being much of
+the point — and moot while there is no release. They currently differ
+(``pycypher`` has been iterated on more than the others) and that is fine.
 
-Before cutting a release, verify:
+What is *not* fine is the same version written twice. ``__version__`` in
+``pycypher/__init__.py`` and ``nmetl/__init__.py`` used to be literals
+duplicating the manifest; they are now read from the installed distribution
+metadata, so each package has exactly one place its version is declared.
+``tests/test_release_story.py`` holds that property.
 
-1. **All tests pass**
+Identifying a build
+~~~~~~~~~~~~~~~~~~~
 
-   .. code-block:: bash
+For a source install, the version string is not the identifier that matters —
+four of the five possible values are ``0.0.1``. **The git commit is the
+version.** When reporting a problem or recording what was deployed, quote
+``git rev-parse --short HEAD``, not ``nmetl --version``.
 
-      uv run pytest
+If This Changes
+---------------
 
-2. **Type checking passes**
+Publishing would need, at minimum:
 
-   .. code-block:: bash
+1. **A decision about names.** ``pycypher`` and ``shared`` are taken. Either
+   publish under different distribution names — note that a distribution name
+   is independent of the import name, so ``nmetl-pycypher`` on PyPI could
+   still provide ``import pycypher`` — or publish only ``nmetl`` and vendor
+   the rest, or pursue the ``pycypher`` name through PyPI's abandoned-project
+   process, which is slow and uncertain against a maintained incumbent.
+2. **A publish workflow and credentials.** Neither exists.
+3. **Reconciled versions**, if and only if a release is to be cut from more
+   than one member at a time.
 
-      uv run ty check
+Until one of those is chosen and built, this page should keep saying there is
+no release. Tracked as ``1k5hqkfghce`` on the FastOpenData board, where
+option 3 — source-install-only for now — is the recorded decision.
 
-3. **Formatting is clean**
+Pre-Merge Checks
+----------------
 
-   .. code-block:: bash
-
-      make format
-
-4. **Documentation builds without errors**
-
-   .. code-block:: bash
-
-      make docs
-
-5. **CHANGELOG or commit history** documents all notable changes since the
-   last release
-
-Bump Version
-~~~~~~~~~~~~
-
-The Makefile provides a ``BUMP`` variable (default: ``micro``):
-
-.. code-block:: bash
-
-   # Patch bump (0.0.1 → 0.0.2)
-   make bump BUMP=micro
-
-   # Minor bump (0.0.1 → 0.1.0)
-   make bump BUMP=minor
-
-   # Major bump (0.0.1 → 1.0.0)
-   make bump BUMP=major
-
-If the ``bump`` target is not available, update the version strings in the
-three ``pyproject.toml`` files manually.
-
-Building Packages
------------------
+What does exist, and is enforced on every pull request by
+``.github/workflows/ci.yml``:
 
 .. code-block:: bash
 
-   # Build wheel and sdist for each package
-   uv build packages/shared
-   uv build packages/pycypher
+   make test-fast    # the suite, in parallel
+   make lint         # ruff, ratcheted against scripts/ruff_baseline.txt
+   make typecheck    # ty, ratcheted against scripts/ty_baseline.txt
+   make docs         # the Sphinx build the Pages deploy uses
+   make security     # pip-audit, and bandit at high (blocking) and medium
 
-Built artefacts are placed in ``dist/``.
-
-Publishing
-----------
-
-.. code-block:: bash
-
-   # Publish to PyPI (requires credentials)
-   uv publish dist/*
-
-   # Or publish to a test index first
-   uv publish --index testpypi dist/*
-
-Ensure your PyPI credentials are configured (e.g. via ``~/.pypirc`` or
-environment variables ``UV_PUBLISH_TOKEN``).
-
-Post-Release
-------------
-
-After a successful publish:
-
-1. Tag the release in git: ``git tag v0.1.0 && git push origin v0.1.0``
-2. Create a GitHub Release from the tag with release notes
-3. Bump the version in ``pyproject.toml`` files to the next development
-   version (e.g. ``0.1.1.dev0``) if desired
-
-CI/CD
------
-
-The GitHub Actions workflow (``.github/workflows/ci.yml``) runs on every push
-and PR:
-
-- Tests on Python 3.14 (free-threaded build)
-- Linting and formatting checks
-- Type checking with ``ty``
-
-Releases can be automated by configuring a publish workflow triggered on
-tagged commits.
+``main`` is protected: nine required status checks, linear history, no force
+pushes. A change reaches the docs site only by passing them.

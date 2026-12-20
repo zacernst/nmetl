@@ -36,7 +36,8 @@ Architecture decisions are recorded in :doc:`../adr/index`.
   code style (ruff, ty, Google docstrings), branch naming, and PR process.
 * :doc:`testing` — Running tests with pytest, writing new tests, parallel
   execution, and coverage reporting.
-* :doc:`release` — Semantic versioning, pre-release checklist, building and
-  publishing packages, and CI/CD integration.
+* :doc:`release` — Why there is no published release, what "production" means
+  for this repository, how to identify a source build, and what publishing
+  would require.
 * :doc:`security` — Threat model, input validation, resource limits,
   audit logging, and deployment checklist.

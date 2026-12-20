@@ -45,6 +45,8 @@ Package layout
 
 from __future__ import annotations
 
+from importlib.metadata import PackageNotFoundError as _PackageNotFoundError
+from importlib.metadata import version as _metadata_version
 from nmetl.config import PipelineConfig, load_pipeline_config
 from nmetl.data_preview import (
     ColumnStats,
@@ -67,7 +69,16 @@ from nmetl.validation import (
     validate_config_dict,
 )
 
-__version__ = "0.0.1"
+#: Read from the installed distribution metadata rather than written
+#: here. The literal this replaces was a second copy of the version in
+#: packages/nmetl/pyproject.toml, free to drift from it silently --
+#: and with no release process to force the two to be updated
+#: together, nothing would have caught it.
+try:
+    __version__ = _metadata_version("nmetl")
+except _PackageNotFoundError:  # pragma: no cover - installed in every
+    # supported setup; a source tree with no install is the exception.
+    __version__ = "0.0.0+unknown"
 
 __all__ = [
     "ColumnStats",
